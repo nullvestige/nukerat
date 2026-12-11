@@ -39,6 +39,9 @@ try:
     from middlewares.jwt import jwt_middleware
     from utils.nukescripts.core import start_worker
     from utils.mcp.core import boot as boot_mcp
+    from ws.route import ws_endpoint
+    from ws.broker import broker as ws_broker
+    from ws.loop_ref import set_main_loop
     print(" done")
 
 except Exception as e:
@@ -105,6 +108,8 @@ async def lifespan(app: FastAPI):
             print(f"[ \x1b[38;2;255;48;48mERROR\x1b[0m ] {mcp_out['error']}")
             exit(1)
         print(" done")
+    set_main_loop(asyncio.get_running_loop())
+    ws_broker.start_tick_loop()
     print(f"[ \x1b[38;2;0;238;0mOK\x1b[0m ] Server is running on {host}:{port} ({scheme}://{host}:{port})")
     if mcp_out.get("enabled"):
         if mcp_out.get("mode") == "http":
@@ -156,3 +161,4 @@ app.include_router(_network_.router, prefix="/api/network")
 app.include_router(_ns_output_.router, prefix="/api/nsoutput")
 app.include_router(_reports_.router, prefix="/api/reports")
 app.include_router(_aes_.router, prefix="/api/aes")
+app.websocket("/ws")(ws_endpoint)

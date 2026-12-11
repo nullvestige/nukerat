@@ -19,6 +19,16 @@ from infra.database.database import (
 )
 from infra.general.create_log import listener_logger, logger, write_log
 
+def _ws_broadcast(event: dict):
+    try:
+        from ws.broker import broker
+        from ws.loop_ref import get_main_loop
+        loop = get_main_loop()
+        if loop and loop.is_running():
+            loop.call_soon_threadsafe(broker.broadcast, event)
+    except Exception:
+        pass
+
 def parse_download_tmp_path(stored_output: str | None) -> Path | None:
     # Reads the tmp path stored in the output
     prev = (stored_output or "").strip()
@@ -158,6 +168,11 @@ def apply_task_error_sync(tag, error_msg):
         )
         session.commit()
 
+    try:
+        from ws.pending import notify_threadsafe
+        notify_threadsafe(tag)
+    except Exception:
+        pass
     return {"status": "success", "message": "output received successfully"}
 
 
@@ -172,6 +187,11 @@ def set_queue_output_ok_sync(tag):
         session.execute(update(Queue).filter_by(id=row.id).values(is_completed=1))
         session.commit()
 
+    try:
+        from ws.pending import notify_threadsafe
+        notify_threadsafe(tag)
+    except Exception:
+        pass
     return {"status": "success", "message": "output received successfully"}
 
 
@@ -376,6 +396,25 @@ class listener_utils:
                 else data.get("implant_config"),
             )
             await listener_utils.write(host)
+            from ws.events import session_new, notification_host
+            _ws_broadcast(session_new({
+                "tag": data["tag"],
+                "ip": data["ip"],
+                "os": data["os"],
+                "hostname": data["hostname"],
+                "user": data["user"],
+                "delay": int(data["delay"]),
+                "listener": data["listener"],
+            }))
+            _ws_broadcast(notification_host({
+                "tag": data["tag"],
+                "ip": data["ip"],
+                "os": data["os"],
+                "hostname": data["hostname"],
+                "first_seen": host.first_seen.isoformat() if host.first_seen else None,
+                "last_seen": host.last_seen.isoformat() if host.last_seen else None,
+                "delay": int(data["delay"]),
+            }))
             return {"status": "success", "message": "host included"}
         except IntegrityError as e:
             if "NOT NULL" in str(e.orig):
