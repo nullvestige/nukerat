@@ -50,31 +50,37 @@ async def get_file(content):
     output_file = tmp_dir / f"{file_name}"
 
     delay = await sqlite_db.get_host_delay(host)
-    total_wait_time = delay + 30.0
-    iterations = int(total_wait_time / 0.2)
+    timeout = delay + 30.0
 
-    for _ in range(iterations):
-        # Queue error -------------------------------------
+    from ws.pending import register, unregister
+    event = register(task_tag)
+    deadline = asyncio.get_event_loop().time() + timeout
+    try:
+        while asyncio.get_event_loop().time() < deadline:
+            task_error = await sqlite_db.check_task_error(task_tag)
+            if task_error:
+                return JSONResponse(content={
+                    "status": "failure",
+                    "error": task_error,
+                })
 
-        task_error = await sqlite_db.check_task_error(task_tag)
-        if task_error:
-            return JSONResponse(content={
-                "status": "failure",
-                "error": task_error,
-            })
+            file_content_b64 = await asyncio.to_thread(read_tmp_output_file, output_file)
+            if file_content_b64 is not None:
+                return JSONResponse(content={
+                    "status": "success",
+                    "folders": [],
+                    "file_name": file_name,
+                    "file_content_b64": file_content_b64,
+                })
 
-        # --------------------------------------------------
-
-        file_content_b64 = await asyncio.to_thread(read_tmp_output_file, output_file)
-        if file_content_b64 is not None:
-            return JSONResponse(content={
-                "status": "success",
-                "folders": [],
-                "file_name": file_name,
-                "file_content_b64": file_content_b64,
-            })
-
-        await asyncio.sleep(0.2)
+            try:
+                remaining = max(0.1, deadline - asyncio.get_event_loop().time())
+                await asyncio.wait_for(event.wait(), timeout=min(remaining, 5.0))
+                event.clear()
+            except asyncio.TimeoutError:
+                pass
+    finally:
+        unregister(task_tag)
 
     return JSONResponse(content={
         "status": "failure",
@@ -98,32 +104,38 @@ async def get_folder(content):
         )
 
         delay = await sqlite_db.get_host_delay(host)
-        total_wait_time = delay + 30.0
-        iterations = int(total_wait_time / 0.2)
+        timeout = delay + 30.0
 
-        for _ in range(iterations):
-            # Queue error -------------------------------------
-
-            task_error = await sqlite_db.check_task_error(task_tag)
-            if task_error:
-                return JSONResponse(content={
-                    "status": "failure",
-                    "error": task_error,
-                })
-
-            # --------------------------------------------------
-
-            await asyncio.sleep(0.2)
-            row = await read_queue_line(task_tag)
-
-            if row and row.is_completed == 1:
+        from ws.pending import register, unregister
+        event = register(task_tag)
+        deadline = asyncio.get_event_loop().time() + timeout
+        try:
+            while asyncio.get_event_loop().time() < deadline:
                 task_error = await sqlite_db.check_task_error(task_tag)
                 if task_error:
                     return JSONResponse(content={
                         "status": "failure",
                         "error": task_error,
                     })
-                break
+
+                row = await read_queue_line(task_tag)
+                if row and row.is_completed == 1:
+                    task_error = await sqlite_db.check_task_error(task_tag)
+                    if task_error:
+                        return JSONResponse(content={
+                            "status": "failure",
+                            "error": task_error,
+                        })
+                    break
+
+                try:
+                    remaining = max(0.1, deadline - asyncio.get_event_loop().time())
+                    await asyncio.wait_for(event.wait(), timeout=min(remaining, 5.0))
+                    event.clear()
+                except asyncio.TimeoutError:
+                    pass
+        finally:
+            unregister(task_tag)
 
     rows = await sqlite_db.read(Folders, host=host)
     flat_data = {}

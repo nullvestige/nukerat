@@ -4,8 +4,6 @@ from datetime import datetime, timezone
 from infra.database.database import Host, sqlite_db
 from infra.general.create_log import logger, write_log
 from logic.conclude_logic import conclude_request
-from logic.utils.disconnect import check_client_disconnect
-from logic.terminal.utils.command import enqueue
 from .grap_chain import create_graph_hosts
 
 
@@ -62,42 +60,15 @@ async def list_sessions(body, request=None):
     try:
         mode = body["mode"]
 
-        if mode == "default":
-            hosts = await sqlite_db.read(Host)
-            result = []
-            for host in hosts:
-                result.append(host_to_dict(host))
-            return {"status": "success", "sessions": result}
-
-        if mode == "graphs" and body.get("long_polling") is False:
-            hosts = await sqlite_db.read(Host)
-            graph = await asyncio.to_thread(create_graph_hosts, hosts, host_to_dict)
-            return {"status": "success", **graph}
-
-        state0 = None
-        while True:
-            hosts = await sqlite_db.read(Host)
-            state = {host.tag: (host.privilege, host.relays, host.host_server, host.host_port) for host in hosts}
-
-            if state0 is None:
-                state0 = state
-            elif state != state0:
-                break
-            else:
-                state0 = state
-
-            # ========== orphaned connection =========
-            if await check_client_disconnect(request, 1.0):
-                break
-
         if mode == "graphs":
+            hosts = await sqlite_db.read(Host)
             graph = await asyncio.to_thread(create_graph_hosts, hosts, host_to_dict)
             return {"status": "success", **graph}
 
+        hosts = await sqlite_db.read(Host)
         result = []
         for host in hosts:
             result.append(host_to_dict(host))
-
         return {"status": "success", "sessions": result}
     except Exception as e:
         write_log(logger, "error", f"Unhandled exception | sessions | {e}")
@@ -127,6 +98,11 @@ async def remove_session(tag: str):
         return {"status": "failure", "message": "Tag required"}
     if not await sqlite_db.read(Host, tag=tag):
         return {"status": "failure", "message": "Session not found"}
-    # await enqueue(tag, "kill", {"mode": "kill", "args": ""}, "kill")
     await sqlite_db.delete(Host, tag=tag)
+    try:
+        from ws.broker import broker
+        from ws.events import session_remove
+        broker.broadcast(session_remove(tag))
+    except Exception:
+        pass
     return {"status": "success", "message": "Session removed"}

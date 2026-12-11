@@ -29,22 +29,14 @@ async def main_process(content):
     )
 
     delay = await sqlite_db.get_host_delay(host)
-    total_wait_time = delay + 30.0
-    iterations = int(total_wait_time / 0.2)
+    timeout = delay + 30.0
 
-    for _ in range(iterations):
-        task_error = await sqlite_db.check_task_error(task_tag)
-        if task_error:
-            return await conclude_request(
-                {"status": "failure", "error": task_error},
-                body=content,
-                type="process",
-            )
-
-        await asyncio.sleep(0.2)
-        row = await read_queue_line(task_tag)
-
-        if row and row.is_completed == 1:
+    from ws.pending import register, unregister
+    event = register(task_tag)
+    deadline = asyncio.get_event_loop().time() + timeout
+    completed = False
+    try:
+        while asyncio.get_event_loop().time() < deadline:
             task_error = await sqlite_db.check_task_error(task_tag)
             if task_error:
                 return await conclude_request(
@@ -52,8 +44,29 @@ async def main_process(content):
                     body=content,
                     type="process",
                 )
-            break
-    else:
+
+            row = await read_queue_line(task_tag)
+            if row and row.is_completed == 1:
+                task_error = await sqlite_db.check_task_error(task_tag)
+                if task_error:
+                    return await conclude_request(
+                        {"status": "failure", "error": task_error},
+                        body=content,
+                        type="process",
+                    )
+                completed = True
+                break
+
+            try:
+                remaining = max(0.1, deadline - asyncio.get_event_loop().time())
+                await asyncio.wait_for(event.wait(), timeout=min(remaining, 5.0))
+                event.clear()
+            except asyncio.TimeoutError:
+                pass
+    finally:
+        unregister(task_tag)
+
+    if not completed:
         return await conclude_request(
             {"status": "failure", "error": "Request timeout"},
             body=content,

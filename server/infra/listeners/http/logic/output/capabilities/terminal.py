@@ -80,4 +80,21 @@ async def main_terminal(content):
     if queue_result.get("status") != "success":
         return {"status": "failure", "message": "queue error"}
 
+    try:
+        from ws.events import ws_event
+        from ws.loop_ref import get_main_loop
+        from ws.broker import broker
+        loop = get_main_loop()
+        if loop and loop.is_running():
+            loop.call_soon_threadsafe(
+                broker.broadcast,
+                ws_event("terminal.output", {
+                    "tag": task_tag,
+                    "host": queue_rows[0].host if queue_rows else "",
+                    "source_terminal": source_terminal,
+                }),
+            )
+    except Exception:
+        pass
+
     return {"status": "success", "message": "output received successfully"}
