@@ -2,7 +2,7 @@ import type { IDockviewPanelProps } from "dockview";
 import { ChevronDown, ChevronUp, CircleX, RefreshCw, Trash2 } from "lucide-react";
 import { PanelEmptyState } from "@/components/canva/utils/panel-empty-state";
 import { formatUtcDateOnly, UtcTableColumnHeader } from "@/components/canva/utils/utc-date";
-import { aliveColor, aliveOpacity, formatProcess, sessionAlive, sessionIcon, tableCellTruncate, tableColumns, useSessionsPanel } from "./components/logic";
+import { formatProcess, sessionIcon, tableCellTruncate, tableColumns, useSessionsPanel } from "./components/logic";
 import TopBar from "./components/topbbar";
 import SplitPanel from "./components/split";
 import { SessionsDockviewShell } from "./components/rigth-click-menu";
@@ -83,26 +83,19 @@ const SessionsPanel = (props: IDockviewPanelProps) => {
                       <tbody>
                         {filteredSessions.map((h) => {
                           const isSelected = selectedId === h.id;
-                          const alive = sessionAlive(h);
                           return (
                             <tr
                               key={h.id}
                               data-session-id={h.id}
                               onClick={() => handleRowClick(h.id)}
                               onDoubleClick={() => handleRowDoubleClick(h.id)}
-                              className={`border-b border-[#222] cursor-pointer transition-colors ${aliveOpacity[alive]} ${
+                              className={`border-b border-[#222] cursor-pointer transition-colors ${
                                 isSelected ? "bg-[#282828]" : "hover:bg-[#232323]"
                               }`}
                             >
                               <td className="pl-5 pr-3 py-2 !text-left max-w-[220px]">
                                 <div className="ml-2 flex items-center justify-start gap-1.5 min-w-0 max-w-full overflow-hidden">
-                                  <div className="relative shrink-0">
-                                    <img src={sessionIcon(h)} alt="" className="w-[30px] h-[30px] p-1 opacity-90" />
-                                    <span
-                                      className="absolute bottom-0.5 right-0.5 block w-[8px] h-[8px] rounded-full border border-[#171717]"
-                                      style={{ backgroundColor: aliveColor[alive] }}
-                                    />
-                                  </div>
+                                  <img src={sessionIcon(h)} alt="" className="w-[30px] h-[30px] p-1 shrink-0 opacity-90" />
                                   <span className={`ml-1.5 block !text-left text-[13.5px] text-[#d4d4d4] min-w-0 ${tableCellTruncate}`}>{h.os || "-"}</span>
                                 </div>
                               </td>

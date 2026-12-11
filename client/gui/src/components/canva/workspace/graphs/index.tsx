@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo } from 'react';
 import type { IDockviewPanelProps } from 'dockview';
 import ReactFlow, {
   Background,
@@ -17,7 +17,6 @@ import { GraphsDockviewShell } from './components/rigth-click-menu';
 import GraphStraightEdge from './components/straight-edge';
 import { panelEmptyTextClass } from '@/components/canva/utils/panel-empty-state';
 import { useGraph, symmetricOffsets, type EntrypointNodeData, type HostNodeData } from './components/logic';
-import { sessionAlive } from '@/components/canva/workspace/sessions/components/logic';
 import {
   classes,
   colors,
@@ -31,11 +30,9 @@ const HostNode = ({ data }: { data: HostNodeData }) => {
   const iconCenter = node.iconSize / 2;
   const srcOffsets = symmetricOffsets(data.srcCount ?? 0, layout.handleStep);
   const tgtOffsets = symmetricOffsets(data.tgtCount ?? 0, layout.handleStep);
-  const alive = data.host ? sessionAlive(data.host) : 'active';
-  const opacityValue = alive === 'active' ? 1 : alive === 'late' ? 0.7 : 0.45;
 
   return (
-  <div style={{ ...styles.hostNodeBox, opacity: opacityValue }}>
+  <div style={styles.hostNodeBox}>
     {srcOffsets.map((offset, i) => (
       <Handle
         key={`src-${i}`}
@@ -137,12 +134,6 @@ const GraphInner = () => {
     handleResizeStart,
     refresh,
   } = useGraph();
-
-  const [, setAliveTick] = useState(0);
-  useEffect(() => {
-    const id = setInterval(() => setAliveTick((t) => t + 1), 1000);
-    return () => clearInterval(id);
-  }, []);
 
   const nodes = useMemo(
     () => rawNodes.map((n) => n.type === 'host' ? { ...n, data: { ...n.data } } : n),

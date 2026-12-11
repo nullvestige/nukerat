@@ -88,6 +88,12 @@ async def patch_session(tag, body):
     if not await sqlite_db.read(Host, tag=tag):
         return {"status": "failure", "message": "Session not found"}
     await sqlite_db.modify(Host, {"tag": tag}, {"notes": body.get("notes") or ""})
+    try:
+        from ws.broker import broker
+        from ws.events import session_update
+        broker.broadcast(session_update(tag, {"notes": body.get("notes") or ""}))
+    except Exception:
+        pass
     return {"status": "success", "message": "Session updated"}
 
 
