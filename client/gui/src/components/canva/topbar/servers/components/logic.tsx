@@ -179,16 +179,25 @@ export function useServerPanel() {
 
   const checkStatus = (entry: ServerEntry) => {
     setStatuses((prev) => ({ ...prev, [entry.id]: "checking" }));
-    testConnection(entry).then((res) => {
+    testConnection(entry).then(async (res) => {
       setResponse(res);
+      if (res.online && res.auth === true) {
+        setStatuses((prev) => ({ ...prev, [entry.id]: "online" }));
+        return;
+      }
+      if (res.online && entry.user && entry.pass && entry.secret) {
+        try {
+          const token = await authServer(entry);
+          const updated = { ...entry, token };
+          await putServer(updated);
+          setServers((prev) => prev.map((s) => s.id === entry.id ? updated : s));
+          setStatuses((prev) => ({ ...prev, [entry.id]: "online" }));
+          return;
+        } catch { /* fall through */ }
+      }
       setStatuses((prev) => ({
         ...prev,
-        [entry.id]:
-          res.online && res.auth === true
-            ? "online"
-            : res.online
-              ? "unauthorized"
-              : "offline",
+        [entry.id]: res.online ? "unauthorized" : "offline",
       }));
     });
   };
