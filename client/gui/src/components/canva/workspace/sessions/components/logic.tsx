@@ -3,6 +3,7 @@ import { sessionsMenuRuntimeRef } from "@/components/ui/rigth-click-menu.tsx";
 import { toast } from "sonner";
 import { DeleteSession, type Session } from "@/api/sessions";
 import { DataFetch } from "@/api/sessions_lp";
+import { useWsEvent } from "@/api/ws";
 import { kill_session } from "@/components/canva/workspace/sessions/components/macro";
 import { tryConfirmDialogEnter } from "@/components/canva/utils/confirm-dialog-keydown";
 import { formatToastMessage } from "@/components/canva/utils/toast_rules";
@@ -18,7 +19,6 @@ import windowsHostRootSvg from "@/assets/icons/sessions/windows_root.svg";
 import windowsHostSvg from "@/assets/icons/sessions/windows.svg";
 
 const fetchToastId = "sessions-fetch-error";
-const retryDelayMs = 5000;
 
 export const sessionsBulkDeleteQuiet = { active: false };
 
@@ -100,28 +100,52 @@ export const formatProcess = (v?: string | null) => {
   return s ? s : "-";
 };
 
+export type SessionAlive = "active" | "late" | "dead";
+
+function parseLastActivity(raw?: string): number {
+  if (!raw) return Infinity;
+  const trimmed = raw.trim();
+  if (trimmed === "< 1s") return 0;
+  const match = trimmed.match(/^(\d+)\s*(s|m|h|d)$/);
+  if (!match) return Infinity;
+  const n = parseInt(match[1], 10);
+  const unit = match[2];
+  if (unit === "s") return n;
+  if (unit === "m") return n * 60;
+  if (unit === "h") return n * 3600;
+  if (unit === "d") return n * 86400;
+  return Infinity;
+}
+
+export const sessionAlive = (h: Session): SessionAlive => {
+  const serverElapsed = parseLastActivity(h.last_activity);
+  if (serverElapsed === Infinity) return "dead";
+  const sinceFetch = h._fetchedAt ? (Date.now() - h._fetchedAt) / 1000 : 0;
+  const elapsed = serverElapsed + Math.max(sinceFetch, 0);
+  const delay = Math.max(h.delay ?? 5, 1);
+  if (elapsed <= delay * 3) return "active";
+  if (elapsed <= delay * 10) return "late";
+  return "dead";
+};
+
+export const aliveColor: Record<SessionAlive, string> = {
+  active: "#22c55e",
+  late: "#eab308",
+  dead: "#ef4444",
+};
+
+export const aliveOpacity: Record<SessionAlive, string> = {
+  active: "opacity-100",
+  late: "opacity-70",
+  dead: "opacity-45",
+};
+
 export const tableCellTruncate =
   "inline-block max-w-[30ch] truncate align-middle";
 
 const isAbortError = (e: unknown) =>
   e instanceof DOMException && e.name === "AbortError";
 
-const sleep = (ms: number, signal: AbortSignal) =>
-  new Promise<void>((resolve, reject) => {
-    if (signal.aborted) {
-      reject(new DOMException("Aborted", "AbortError"));
-      return;
-    }
-    const id = setTimeout(resolve, ms);
-    signal.addEventListener(
-      "abort",
-      () => {
-        clearTimeout(id);
-        reject(new DOMException("Aborted", "AbortError"));
-      },
-      { once: true },
-    );
-  });
 
 export function useSessionsPanel() {
   const [sessions, setSessions] = useState<Session[]>([]);
@@ -141,6 +165,38 @@ export function useSessionsPanel() {
   const [search, setSearch] = useState("");
   const [sortCol, setSortCol] = useState<string | null>(null);
   const [sortAsc, setSortAsc] = useState(true);
+
+  useWsEvent("session.tick", (e) => {
+    const activity: Record<string, string> = e.data?.activity ?? {};
+    if (!Object.keys(activity).length) return;
+    const now = Date.now();
+    setSessions((prev) =>
+      prev.map((s) => {
+        const a = activity[s.tag];
+        if (a === undefined) return s;
+        return { ...s, last_activity: a, _fetchedAt: now };
+      })
+    );
+  });
+
+  useWsEvent("session.new", () => {
+    setRefreshKey((k) => k + 1);
+  });
+
+  useWsEvent("session.remove", (e) => {
+    const tag = e.data?.tag;
+    if (tag) setSessions((prev) => prev.filter((s) => s.tag !== tag));
+  });
+
+  useWsEvent("ws.reconnected", () => {
+    setRefreshKey((k) => k + 1);
+  });
+
+  const [, setAliveTick] = useState(0);
+  useEffect(() => {
+    const id = setInterval(() => setAliveTick((t) => t + 1), 1000);
+    return () => clearInterval(id);
+  }, []);
 
   const selected = sessions.find((h) => h.id === selectedId) ?? null;
 
@@ -197,50 +253,41 @@ export function useSessionsPanel() {
     const ac = new AbortController();
     const { signal } = ac;
 
-    const loop = async () => {
-      let bootstrapped = false;
-      while (!signal.aborted) {
-        try {
-          const res = await DataFetch({
-            signal,
-            sessionsLongPoll: bootstrapped,
-          });
-          bootstrapped = true;
-          if (signal.aborted) return;
-          setLoading(false);
-          if (res.status === "success") {
-            setSessions(
-              res.sessions.map((h) => ({
-                ...h,
-                process: formatProcess(h.process),
-              })),
-            );
-            toast.dismiss(fetchToastId);
-          } else {
-            setSessions([]);
-            if (!sessionsBulkDeleteQuiet.active) {
-              toast.error(formatToastMessage(res.message ?? "Failed to fetch sessions"), {
-                id: fetchToastId,
-              });
-            }
-          }
-        } catch (err) {
-          if (signal.aborted || isAbortError(err)) return;
-          setLoading(false);
+    const doFetch = async () => {
+      try {
+        const res = await DataFetch({
+          signal,
+          sessionsLongPoll: false,
+        });
+        if (signal.aborted) return;
+        setLoading(false);
+        if (res.status === "success") {
+          setSessions(
+            res.sessions.map((h) => ({
+              ...h,
+              process: formatProcess(h.process),
+            })),
+          );
+          toast.dismiss(fetchToastId);
+        } else {
+          setSessions([]);
           if (!sessionsBulkDeleteQuiet.active) {
-            const message = err instanceof Error ? err.message : "Unknown error";
-            toast.error(formatToastMessage(message), { id: fetchToastId });
+            toast.error(formatToastMessage(res.message ?? "Failed to fetch sessions"), {
+              id: fetchToastId,
+            });
           }
-          try {
-            await sleep(retryDelayMs, signal);
-          } catch {
-            return;
-          }
+        }
+      } catch (err) {
+        if (signal.aborted || isAbortError(err)) return;
+        setLoading(false);
+        if (!sessionsBulkDeleteQuiet.active) {
+          const message = err instanceof Error ? err.message : "Unknown error";
+          toast.error(formatToastMessage(message), { id: fetchToastId });
         }
       }
     };
 
-    void loop();
+    void doFetch();
 
     return () => {
       ac.abort();

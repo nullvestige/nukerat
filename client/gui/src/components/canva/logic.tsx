@@ -1,7 +1,7 @@
 import { useState, useRef, useEffect, useCallback } from "react";
-import { getServers, subscribeServers } from "@/api/system/config";
-import { fetchServerNotifications, fetchServerCustomNotifications, type NotifyHost, type NotifyCustom } from "@/api/notification";
+import { type NotifyHost, type NotifyCustom } from "@/api/notification";
 import { DataFetch, type Session } from "@/api/sessions";
+import { useWsConnections, useWsEvent } from "@/api/ws";
 import { pendingPanelParamsRef, type PanelOpenParams, type SessionSelectData } from "./workspace/logic";
 import ListenersPanel from "./topbar/listeners/index";
 import NetworkPanel from "./topbar/network/index";
@@ -56,6 +56,18 @@ export function useCanva() {
   const [floatType, setFloatType] = useState<string | null>(null);
   const [notifyBatch, setNotifyBatch] = useState<(NotifyHost | NotifyCustom)[]>([]);
   const refs = useRef<Map<string, any>>(new Map());
+
+  useWsConnections();
+
+  useWsEvent("notification.host", (e) => {
+    const host: NotifyHost = { type: "host", ...e.data };
+    setNotifyBatch((p) => [...p, host].slice(-5));
+  });
+
+  useWsEvent("notification.custom", (e) => {
+    const custom: NotifyCustom = { type: "custom", ...e.data };
+    setNotifyBatch((p) => [...p, custom].slice(-5));
+  });
 
   const updateTab = (id: string, patch: Partial<WorkspaceTab>) =>
     setTabs((prev) => prev.map((t) => (t.id === id ? { ...t, ...patch } : t)));
@@ -133,64 +145,6 @@ export function useCanva() {
     window.electronAPI.send("app:setHasWindows", hasAnyWindow);
   }, [tabs]);
 
-  useEffect(() => {
-    let alive = true;
-    let ticket = 0;
-    const running = new Map<string, AbortController>();
-
-    const pull = () => {
-      const mine = ++ticket;
-      void getServers().then((servers) => {
-        if (!alive || mine !== ticket) return;
-        const keys = new Set<string>();
-        for (const server of servers) {
-          if (!server.token?.trim() || !server.ip?.trim() || !server.port?.trim()) continue;
-          const key = `${server.id}\0${server.ip}\0${server.port}\0${server.token}`;
-          keys.add(key);
-          if (running.has(key)) continue;
-          const ctrl = new AbortController();
-          running.set(key, ctrl);
-          (async () => {
-            while (alive && !ctrl.signal.aborted) {
-              try {
-                const res = await fetchServerNotifications(server, ctrl.signal);
-                if (!alive || ctrl.signal.aborted) break;
-                if (res.hosts.length) setNotifyBatch((p) => [...p, ...res.hosts].slice(-5));
-              } catch (e) {
-                if (!alive || ctrl.signal.aborted || (e instanceof DOMException && e.name === "AbortError")) break;
-                await new Promise((r) => setTimeout(r, 8000));
-              }
-            }
-          })();
-          (async () => {
-            while (alive && !ctrl.signal.aborted) {
-              try {
-                const res = await fetchServerCustomNotifications(server, ctrl.signal);
-                if (!alive || ctrl.signal.aborted) break;
-                if (res.custom.length) setNotifyBatch((p) => [...p, ...res.custom].slice(-5));
-              } catch (e) {
-                if (!alive || ctrl.signal.aborted || (e instanceof DOMException && e.name === "AbortError")) break;
-                await new Promise((r) => setTimeout(r, 8000));
-              }
-            }
-          })();
-        }
-        for (const [key, ctrl] of running) {
-          if (keys.has(key)) continue;
-          ctrl.abort();
-          running.delete(key);
-        }
-      });
-    };
-
-    const stop = subscribeServers(pull);
-    pull();
-    return () => {
-      alive = false;
-      stop();
-      running.forEach((c) => c.abort());
-    };
-  }, []);
 
   const FloatComp = floatType ? floatComponents[floatType] : null;
 

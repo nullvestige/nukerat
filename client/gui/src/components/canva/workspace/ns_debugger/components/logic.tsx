@@ -8,6 +8,7 @@ import {
 } from "react";
 import { getServers, pollNsDebugger, type NsDebuggerItem } from "@/api/ns_debugger";
 import type { ServerEntry } from "@/api/system/config";
+import { useWsEvent } from "@/api/ws";
 import {
   getServerOptionLabel,
   truncateServerLabel,
@@ -97,6 +98,12 @@ export function useNsDebuggerPanel() {
     }
   }, [servers, serverId, tag]);
 
+  useWsEvent("ns_output.new", () => {
+    if (serverId && tag === NS_DEBUGGER_TARGET_TAG) {
+      setRefreshKey((k) => k + 1);
+    }
+  });
+
   useEffect(() => {
     if (!server?.ip?.trim() || !server?.port?.trim() || tag !== NS_DEBUGGER_TARGET_TAG) {
       return;
@@ -106,34 +113,29 @@ export function useNsDebuggerPanel() {
     const { signal } = ac;
     const key = serverKey(server);
 
-    const loop = async () => {
+    void (async () => {
       if (dead.current.has(key)) return;
-      while (!signal.aborted && !dead.current.has(key)) {
-        try {
-          const res = await pollNsDebugger(server, signal);
-          if (signal.aborted) return;
-          if (res.status === "failure" || res.status === "ERR_conn") {
-            dead.current.add(key);
-            setResponse(res);
-            return;
-          }
-          const batch = res.content ?? [];
-          if (batch.length) {
-            setLines((prev) => [...prev, ...batch.map(toLine)]);
-          }
-        } catch (err) {
-          if (signal.aborted || isAbortError(err)) return;
+      try {
+        const res = await pollNsDebugger(server, signal);
+        if (signal.aborted) return;
+        if (res.status === "failure" || res.status === "ERR_conn") {
           dead.current.add(key);
-          setResponse({
-            status: "failure",
-            message: err instanceof Error ? err.message.slice(0, 80) : "Request failed",
-          });
+          setResponse(res);
           return;
         }
+        const batch = res.content ?? [];
+        if (batch.length) {
+          setLines(batch.map(toLine));
+        }
+      } catch (err) {
+        if (signal.aborted || isAbortError(err)) return;
+        dead.current.add(key);
+        setResponse({
+          status: "failure",
+          message: err instanceof Error ? err.message.slice(0, 80) : "Request failed",
+        });
       }
-    };
-
-    void loop();
+    })();
 
     return () => {
       ac.abort();
