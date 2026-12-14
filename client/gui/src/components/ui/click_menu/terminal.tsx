@@ -60,7 +60,24 @@ export function buildTerminalStyleMenuItems(): PanelCustomMenuItem[] {
             },
           ],
         },
+        { kind: "separator" },
+        {
+          kind: "action",
+          label: rt.getWordWrap() ? "Disable Word Wrap" : "Enable Word Wrap",
+          onClick: () => rt.toggleWordWrap(),
+        },
+        {
+          kind: "action",
+          label: rt.getShowTimestamps() ? "Hide Timestamps" : "Show Timestamps",
+          onClick: () => rt.toggleTimestamps(),
+        },
       ],
+    },
+    {
+      kind: "action",
+      label: "Export Terminal Log",
+      onClick: () => rt.exportLog(),
+      disabled: () => !rt.canExportLog(),
     },
   ];
 }

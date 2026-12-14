@@ -59,6 +59,12 @@ export type TerminalMenuRuntime = {
   canIncreaseFont: () => boolean;
   canDecreaseFont: () => boolean;
   canResetFont: () => boolean;
+  getWordWrap: () => boolean;
+  toggleWordWrap: () => void;
+  getShowTimestamps: () => boolean;
+  toggleTimestamps: () => void;
+  canExportLog: () => boolean;
+  exportLog: () => void;
 };
 
 export type ExplorerMenuRuntime = {

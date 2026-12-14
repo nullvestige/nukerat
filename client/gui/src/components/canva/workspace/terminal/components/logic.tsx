@@ -17,6 +17,45 @@ const TERMINAL_CONTENT_FONT = {
   stepPx: 0.5,
 } as const;
 
+const OUTPUT_BUFFER_MAX = 50_000;
+
+const SEPARATOR = { __sep: true } as const;
+export type TerminalSeparator = typeof SEPARATOR;
+export const isSeparator = (line: unknown): line is TerminalSeparator =>
+  typeof line === 'object' && line !== null && '__sep' in line;
+
+const trimOutputBuffer = (arr: any[]): any[] =>
+  arr.length > OUTPUT_BUFFER_MAX ? arr.slice(arr.length - OUTPUT_BUFFER_MAX) : arr;
+
+const OUTPUT_STORAGE_PREFIX = 'nuke_terminal_output_';
+const OUTPUT_STORAGE_MAX_BYTES = 2 * 1024 * 1024;
+
+const loadOutput = (tag: string | null): any[] => {
+  if (!tag) return [];
+  try {
+    const raw = localStorage.getItem(`${OUTPUT_STORAGE_PREFIX}${tag}`);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw);
+    return Array.isArray(parsed) ? parsed : [];
+  } catch { return []; }
+};
+
+const saveOutput = (tag: string | null, output: any[]) => {
+  if (!tag || output.length === 0) return;
+  try {
+    const json = JSON.stringify(output.slice(-OUTPUT_BUFFER_MAX));
+    if (json.length <= OUTPUT_STORAGE_MAX_BYTES) {
+      localStorage.setItem(`${OUTPUT_STORAGE_PREFIX}${tag}`, json);
+    } else {
+      const half = Math.floor(output.length / 2);
+      const trimmed = JSON.stringify(output.slice(-half));
+      if (trimmed.length <= OUTPUT_STORAGE_MAX_BYTES) {
+        localStorage.setItem(`${OUTPUT_STORAGE_PREFIX}${tag}`, trimmed);
+      }
+    }
+  } catch { /* quota exceeded */ }
+};
+
 const clampTerminalFontSize = (px: number) =>
   Math.min(TERMINAL_CONTENT_FONT.maxPx, Math.max(TERMINAL_CONTENT_FONT.minPx, px));
 
@@ -148,7 +187,7 @@ export const executeCommand = async (
       const failId = (fetchExtra as { download_id?: string }).download_id;
       if (failId) endDownloadProgress(failId, false);
     }
-    return { output: message, newHistory: trimmedCmd ? [...history, trimmedCmd] : history };
+    return { output: { text: message, type: 'error' as const }, newHistory: trimmedCmd ? [...history, trimmedCmd] : history };
   }
 
   if (downloadExtras.download_bytes) {
@@ -158,8 +197,11 @@ export const executeCommand = async (
   // =======================
 
   // ============= normal ============
+  const text = response?.output ?? response?.message ?? response;
+  const type = response?.status === 'failure' || response?.status === 'error' || response?.status === 'ERR_conn'
+    ? 'error' : response?.status === 'success' ? 'success' : undefined;
   return {
-    output: response?.output ?? response,
+    output: type ? { text, type } : text,
     newHistory: trimmedCmd ? [...history, trimmedCmd] : history,
   };
 };
@@ -189,10 +231,17 @@ export const getAutocomplete = (input: string, prefix: string | null = null): st
 
 export const escapeRegex = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
-const normalizeTerminalText = (s: string) => s.replace(/\r/g, '').replace(/ /g, '\u00A0');
+const normalizeTerminalText = (s: string) => s.replace(/\r/g, '');
 
 export const terminalLineSearchText = (line: unknown): string => {
-  let text = typeof line === 'object' && line !== null ? JSON.stringify(line) : String(line);
+  let text: string;
+  if (typeof line === 'object' && line !== null && 'text' in line && 'type' in line) {
+    text = String((line as { text: unknown }).text ?? '');
+  } else if (typeof line === 'object' && line !== null) {
+    text = JSON.stringify(line);
+  } else {
+    text = String(line);
+  }
   if (text.startsWith('$')) text = text.slice(2);
   return text.split('\n').map(normalizeTerminalText).join('\n');
 };
@@ -250,6 +299,46 @@ export const renderLines = (text: string, query?: string, activeOcc?: number) =>
   });
 };
 
+// history persistence --------------------------------
+
+const PREFS_STORAGE_KEY = 'nuke_terminal_prefs';
+
+type TerminalPrefs = { wordWrap?: boolean; showTimestamps?: boolean; fontSize?: number };
+
+const loadPrefs = (): TerminalPrefs => {
+  try {
+    const raw = localStorage.getItem(PREFS_STORAGE_KEY);
+    return raw ? JSON.parse(raw) : {};
+  } catch { return {}; }
+};
+
+const savePrefs = (prefs: TerminalPrefs) => {
+  try { localStorage.setItem(PREFS_STORAGE_KEY, JSON.stringify(prefs)); } catch {}
+};
+
+const HISTORY_STORAGE_PREFIX = 'nuke_cmd_history_';
+const HISTORY_MAX_ENTRIES = 500;
+
+const loadHistory = (tag: string | null): string[] => {
+  if (!tag) return [];
+  try {
+    const raw = localStorage.getItem(`${HISTORY_STORAGE_PREFIX}${tag}`);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw);
+    return Array.isArray(parsed) ? parsed.slice(-HISTORY_MAX_ENTRIES) : [];
+  } catch { return []; }
+};
+
+const saveHistory = (tag: string | null, history: string[]) => {
+  if (!tag) return;
+  try {
+    localStorage.setItem(
+      `${HISTORY_STORAGE_PREFIX}${tag}`,
+      JSON.stringify(history.slice(-HISTORY_MAX_ENTRIES)),
+    );
+  } catch { /* storage full or unavailable */ }
+};
+
 // index --------------------------------------------
 
 const generateRandomId = (length = 6) => {
@@ -276,11 +365,61 @@ export const useTerminal = (selectedHost?: { host: Session, server: string } | n
   const [isSearch, setIsSearch] = useState(false);
   const [searchMatchIndex, setSearchMatchIndex] = useState(-1);
   const [commandPrefix, setCommandPrefix] = useState<string | null>(null);
+  const [prefsLoaded] = useState(() => loadPrefs());
+  const [wordWrap, setWordWrap] = useState(prefsLoaded.wordWrap ?? true);
+  const [showTimestamps, setShowTimestamps] = useState(prefsLoaded.showTimestamps ?? true);
+  const [scrollSeq, setScrollSeq] = useState(0);
+  const [contentFontSizeFromPrefs] = useState(prefsLoaded.fontSize);
+  const [historySearchOpen, setHistorySearchOpen] = useState(false);
+  const [historySearchQuery, setHistorySearchQuery] = useState('');
   const inputLengthRef = useRef(0);
   inputLengthRef.current = input.length;
-  const [contentFontSize, setContentFontSize] = useState<number>(TERMINAL_CONTENT_FONT.defaultPx);
+  const showTimestampsRef = useRef(showTimestamps);
+  showTimestampsRef.current = showTimestamps;
+
+  const promptLine = (cmd: string) => {
+    if (showTimestampsRef.current) {
+      const ts = new Date().toLocaleTimeString('en-GB', { hour12: false });
+      return `$ [${ts}] ${cmd}`;
+    }
+    return `$ ${cmd}`;
+  };
+
+  const [contentFontSize, setContentFontSize] = useState<number>(contentFontSizeFromPrefs ?? TERMINAL_CONTENT_FONT.defaultPx);
   const terminalRootRef = useRef<HTMLDivElement>(null);
   const isTerminalHoveredRef = useRef(false);
+  const hostTag = selectedHost?.host?.tag ?? null;
+
+  const outputLoadedRef = useRef(false);
+  const clearedRef = useRef(false);
+
+  useEffect(() => {
+    outputLoadedRef.current = false;
+    clearedRef.current = false;
+    const loaded = loadHistory(hostTag);
+    if (loaded.length > 0) setCommandHistory(loaded);
+    const savedOutput = loadOutput(hostTag);
+    if (savedOutput.length > 0) setOutput(savedOutput);
+    requestAnimationFrame(() => { outputLoadedRef.current = true; });
+  }, [hostTag]);
+
+  useEffect(() => {
+    if (commandHistory.length > 0) saveHistory(hostTag, commandHistory);
+  }, [commandHistory, hostTag]);
+
+  useEffect(() => {
+    savePrefs({ wordWrap, showTimestamps, fontSize: contentFontSize });
+  }, [wordWrap, showTimestamps, contentFontSize]);
+
+  const outputSaveTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  useEffect(() => {
+    if (!outputLoadedRef.current) return;
+    if (clearedRef.current && output.length === 0) return;
+    clearedRef.current = false;
+    if (outputSaveTimerRef.current) clearTimeout(outputSaveTimerRef.current);
+    outputSaveTimerRef.current = setTimeout(() => saveOutput(hostTag, output), 1000);
+    return () => { if (outputSaveTimerRef.current) clearTimeout(outputSaveTimerRef.current); };
+  }, [output, hostTag]);
 
   useEffect(() => {
     const el = terminalRootRef.current;
@@ -367,7 +506,8 @@ export const useTerminal = (selectedHost?: { host: Session, server: string } | n
     if (!arg) msg = commandPrefix ? `Current prefix: ${commandPrefix}` : 'No prefix set\n';
     else if (arg.toLowerCase() === 'clear') { setCommandPrefix(null); msg = 'Prefix cleared\n'; }
     else { setCommandPrefix(arg); msg = `Prefix set: ${arg}\n`; }
-    setOutput([...output, `$ ${trimmed}`, msg]);
+    const sep = output.length > 0 ? [SEPARATOR] : [];
+    setOutput(trimOutputBuffer([...output, ...sep, promptLine(trimmed), msg]));
     setHistory([...history, trimmed]);
     setCommandHistory([...commandHistory, trimmed]);
     setInput('');
@@ -406,6 +546,7 @@ export const useTerminal = (selectedHost?: { host: Session, server: string } | n
   };
 
   const runCommand = async (cmd: string) => {
+    setScrollSeq((n) => n + 1);
     setHistory([...history, cmd]);
     abortControllerRef.current?.abort();
     const controller = new AbortController();
@@ -430,14 +571,20 @@ export const useTerminal = (selectedHost?: { host: Session, server: string } | n
       if (newSession !== undefined) setSession(newSession);
 
       if (cmd === 'clear') {
+        clearedRef.current = true;
         setOutput([]);
       } else {
-        let displayResult = result;
-        if (typeof result === 'object' && result !== null) {
-          displayResult = result.message !== undefined ? result.message : JSON.stringify(result);
+        let displayResult: any = result;
+        if (typeof result === 'object' && result !== null && 'text' in result && 'type' in result) {
+          displayResult = result;
+        } else if (typeof result === 'object' && result !== null) {
+          const text = result.message !== undefined ? result.message : JSON.stringify(result);
+          displayResult = text;
         }
-        setOutput([...output, `$ ${cmd}`, displayResult]);
+        const sep = output.length > 0 ? [SEPARATOR] : [];
+        setOutput(trimOutputBuffer([...output, ...sep, promptLine(cmd), displayResult]));
         setCommandHistory([...commandHistory, cmd]);
+        setScrollSeq((n) => n + 1);
       }
 
       setInput('');
@@ -476,7 +623,7 @@ export const useTerminal = (selectedHost?: { host: Session, server: string } | n
   }, [cancelLoading]);
 
   const handleEmptyEnter = () => {
-    setOutput([...output, '$ ']);
+    setOutput(trimOutputBuffer([...output, promptLine('')]));
     setInput('');
     setHistoryIndex(-1);
   };
@@ -489,7 +636,7 @@ export const useTerminal = (selectedHost?: { host: Session, server: string } | n
       setHistoryIndex(-1);
       return;
     }
-    setOutput([...output, `$ ${joinPrefix(commandPrefix, input)}^C`]);
+    setOutput(trimOutputBuffer([...output, `${promptLine(joinPrefix(commandPrefix, input))}^C`]));
     setInput('');
     setHistoryIndex(-1);
   };
@@ -537,7 +684,19 @@ export const useTerminal = (selectedHost?: { host: Session, server: string } | n
 
     const isCtrlC = e.ctrlKey && e.key.toLowerCase() === 'c';
     const isCtrlF = e.ctrlKey && e.key.toLowerCase() === 'f';
+    const isCtrlH = e.ctrlKey && e.key.toLowerCase() === 'h';
     const isEnter = e.key === 'Enter';
+
+    if (isCtrlH) {
+      e.preventDefault();
+      if (!confirming && !loading && !searching) {
+        setHistorySearchOpen((prev) => {
+          if (!prev) setHistorySearchQuery('');
+          return !prev;
+        });
+      }
+      return;
+    }
 
     if (isCtrlF) {
       e.preventDefault();
@@ -653,6 +812,35 @@ export const useTerminal = (selectedHost?: { host: Session, server: string } | n
     setInput(value);
   }, []);
 
+  const exportLog = async () => {
+    if (!output.length || !window.electronAPI) return;
+    const tag = hostTag ?? 'unknown';
+    const dest = await window.electronAPI.invoke('file:pickSavePath', {
+      defaultName: `terminal_${tag}_${new Date().toISOString().slice(0, 10)}.log`,
+    });
+    if (!dest) return;
+    const lines: string[] = [];
+    for (const item of output) {
+      if (isSeparator(item)) { lines.push('---'); continue; }
+      if (typeof item === 'object' && item !== null && 'text' in item && 'type' in item) {
+        lines.push(String(item.text ?? ''));
+      } else if (typeof item === 'string') {
+        lines.push(item);
+      } else {
+        lines.push(JSON.stringify(item));
+      }
+    }
+    const content = lines.join('\n');
+    const bytes = new TextEncoder().encode(content);
+    let binary = '';
+    const chunk = 8192;
+    for (let i = 0; i < bytes.length; i += chunk) {
+      binary += String.fromCharCode(...bytes.subarray(i, i + chunk));
+    }
+    const b64 = btoa(binary);
+    await window.electronAPI.invoke('file:saveBytes', { base64: b64, outputPath: dest, append: false });
+  };
+
   terminalMenuRuntimeRef.current = {
     inputRef,
     getInput: () => input,
@@ -669,6 +857,12 @@ export const useTerminal = (selectedHost?: { host: Session, server: string } | n
     canIncreaseFont: () => contentFontSize < TERMINAL_CONTENT_FONT.maxPx,
     canDecreaseFont: () => contentFontSize > TERMINAL_CONTENT_FONT.minPx,
     canResetFont: () => contentFontSize !== TERMINAL_CONTENT_FONT.defaultPx,
+    getWordWrap: () => wordWrap,
+    toggleWordWrap: () => setWordWrap((prev) => !prev),
+    getShowTimestamps: () => showTimestamps,
+    toggleTimestamps: () => setShowTimestamps((prev) => !prev),
+    canExportLog: () => output.length > 0 && !!window.electronAPI,
+    exportLog,
   };
 
   useEffect(() => {
@@ -680,7 +874,9 @@ export const useTerminal = (selectedHost?: { host: Session, server: string } | n
   return {
     hostUnavailable, input, output, session, isLoading, isConfirming, confirmingCommand,
     isSearch, searchMatchIndex, matchOccurrences, activeOccurrenceInItem, commandPrefix,
-    contentFontSize, terminalRootRef,
+    wordWrap, scrollSeq, contentFontSize, terminalRootRef,
+    historySearchOpen, historySearchQuery, commandHistory,
+    setHistorySearchOpen, setHistorySearchQuery,
     inputRef, cancelLoading, clearCommandPrefix,
     handleChange, handleKeyDown, sendInput, handleContainerClick, handleContainerMouseDown
   };
