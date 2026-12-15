@@ -60,6 +60,7 @@ class NukeWebSocket {
       const reconnected = this.wasConnected;
       this.wasConnected = true;
       this.retryMs = 1000;
+      dispatch({ event: "ws.connected", ts: Date.now() / 1000, data: { serverId: this.server.id } }, this.serverBase);
       if (reconnected) {
         dispatch({ event: "ws.reconnected", ts: Date.now() / 1000, data: {} }, this.serverBase);
       }
@@ -74,6 +75,9 @@ class NukeWebSocket {
 
     this.ws.onclose = () => {
       this.ws = null;
+      if (this.wasConnected) {
+        dispatch({ event: "ws.disconnected", ts: Date.now() / 1000, data: { serverId: this.server.id } }, this.serverBase);
+      }
       this.scheduleReconnect();
     };
 
