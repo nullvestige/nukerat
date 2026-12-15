@@ -686,8 +686,19 @@ body {
   color: #cecece;
   white-space: pre-wrap;
   word-break: break-word;
-  overflow-wrap: anywhere;
+  overflow-wrap: break-word;
   cursor: text;
+}
+
+.sT2hJ-nowrap {
+  white-space: pre;
+  word-break: normal;
+  overflow-wrap: normal;
+}
+
+.tSep {
+  border-top: 1px solid #2a2a2a;
+  margin: 4px 0;
 }
 
 .oKD1s {

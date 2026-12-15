@@ -1,4 +1,4 @@
-import { memo, useRef, useEffect, type RefObject } from 'react';
+import { memo, useState, useRef, useEffect, useCallback, type RefObject } from 'react';
 import { MdOutlineCancel } from 'react-icons/md';
 import { useTerminal } from './components/logic';
 import TerminalOutput from './components/content-view';
@@ -201,15 +201,158 @@ const TerminalInputBar = memo(function TerminalInputBar({
   );
 });
 
+const HistorySearchPopup = memo(function HistorySearchPopup({
+  history,
+  onSelect,
+  onClose,
+}: {
+  history: string[];
+  onSelect: (cmd: string) => void;
+  onClose: () => void;
+}) {
+  const [filter, setFilter] = useState('');
+  const [selectedIdx, setSelectedIdx] = useState(0);
+  const inputRef = useRef<HTMLInputElement>(null);
+  const listRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    inputRef.current?.focus();
+  }, []);
+
+  useEffect(() => {
+    const container = listRef.current;
+    if (!container) return;
+    const item = container.children[selectedIdx] as HTMLElement | undefined;
+    item?.scrollIntoView({ block: 'nearest' });
+  }, [selectedIdx]);
+
+  const reversed = history.slice().reverse();
+  const unique = reversed.filter((cmd, i) => reversed.indexOf(cmd) === i);
+  const filtered = filter
+    ? unique.filter((cmd) => cmd.toLowerCase().includes(filter.toLowerCase()))
+    : unique;
+
+  useEffect(() => {
+    setSelectedIdx(0);
+  }, [filter]);
+
+  const handleKeyDown = useCallback((e: React.KeyboardEvent) => {
+    if (e.key === 'Escape' || (e.ctrlKey && e.key.toLowerCase() === 'h')) { e.preventDefault(); onClose(); return; }
+    if (e.key === 'ArrowDown') {
+      e.preventDefault();
+      setSelectedIdx((prev) => Math.min(prev + 1, filtered.length - 1));
+      return;
+    }
+    if (e.key === 'ArrowUp') {
+      e.preventDefault();
+      setSelectedIdx((prev) => Math.max(prev - 1, 0));
+      return;
+    }
+    if (e.key === 'Enter') {
+      e.preventDefault();
+      if (filtered[selectedIdx]) onSelect(filtered[selectedIdx]);
+      return;
+    }
+  }, [filtered, selectedIdx, onSelect, onClose]);
+
+  return (
+    <div
+      style={{
+        position: 'absolute',
+        bottom: '100%',
+        left: 0,
+        right: 0,
+        maxHeight: '16rem',
+        backgroundColor: '#171717',
+        border: '1px solid #2a2a2a',
+        borderRadius: 5,
+        zIndex: 20,
+        display: 'flex',
+        flexDirection: 'column',
+        overflow: 'hidden',
+      }}
+      onClick={(e) => e.stopPropagation()}
+    >
+      <div style={{ display: 'flex', alignItems: 'center', padding: '6px 8px', gap: 4, borderBottom: '1px solid #2a2a2a' }}>
+        <span style={{ color: '#41be5c', fontSize: '0.9em' }}>{'>'}</span>
+        <input
+          ref={inputRef}
+          type="text"
+          value={filter}
+          onChange={(e) => setFilter(e.target.value)}
+          onKeyDown={handleKeyDown}
+          placeholder="Search history..."
+          style={{
+            flex: 1,
+            background: 'transparent',
+            border: 'none',
+            outline: 'none',
+            color: '#d4d4d4',
+            fontSize: '0.9em',
+            fontFamily: 'inherit',
+          }}
+          autoComplete="off"
+          spellCheck={false}
+        />
+        <span style={{ color: '#6e6e6e', fontSize: '0.8em' }}>
+          {filtered.length}/{unique.length}
+        </span>
+      </div>
+      <div ref={listRef} style={{ flex: 1, overflowY: 'auto', maxHeight: '12rem' }}>
+        {filtered.length === 0 ? (
+          <div style={{ padding: '8px 12px', color: '#6e6e6e', fontSize: '0.9em' }}>No matches</div>
+        ) : (
+          filtered.map((cmd, i) => (
+            <div
+              key={`${i}-${cmd}`}
+              onClick={() => onSelect(cmd)}
+              style={{
+                padding: '3px 8px',
+                cursor: 'pointer',
+                display: 'flex',
+                gap: 8,
+                fontSize: '0.9em',
+                backgroundColor: i === selectedIdx ? '#1e1e1e' : 'transparent',
+                color: i === selectedIdx ? '#d4d4d4' : '#9b9b9b',
+              }}
+              onMouseEnter={() => setSelectedIdx(i)}
+            >
+              <span style={{ color: i === selectedIdx ? '#41be5c' : 'transparent', minWidth: '2ch' }}>
+                {i === selectedIdx ? '>' : ' '}
+              </span>
+              <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                {cmd}
+              </span>
+            </div>
+          ))
+        )}
+      </div>
+    </div>
+  );
+});
+
 const TerminalWindow = (props: IDockviewPanelProps<TerminalPanelParams>) => {
   const selectedHost = props.params?.selectedHost ?? null;
   const {
     hostUnavailable, input, output, session, isLoading, isConfirming, confirmingCommand,
     isSearch, searchMatchIndex, matchOccurrences, activeOccurrenceInItem, commandPrefix,
-    suggestions, contentFontSize, terminalRootRef,
+    suggestions, wordWrap, scrollSeq, contentFontSize, terminalRootRef,
+    historySearchOpen, commandHistory,
+    setHistorySearchOpen,
     inputRef, cancelLoading, clearCommandPrefix,
     handleChange, handleKeyDown, sendInput, handleContainerClick, handleContainerMouseDown
   } = useTerminal(selectedHost);
+
+  const handleHistorySelect = useCallback((cmd: string) => {
+    setHistorySearchOpen(false);
+    handleChange({ target: { value: cmd } } as React.ChangeEvent<HTMLInputElement>);
+    inputRef.current?.focus();
+  }, [setHistorySearchOpen, handleChange, inputRef]);
+
+  const handleHistoryClose = useCallback(() => {
+    setHistorySearchOpen(false);
+    inputRef.current?.focus();
+  }, [setHistorySearchOpen, inputRef]);
 
   return (
     <TerminalDockviewShell api={props.api}>
@@ -225,6 +368,8 @@ const TerminalWindow = (props: IDockviewPanelProps<TerminalPanelParams>) => {
           <div data-terminal-output className="flex-1 min-h-0 flex flex-col overflow-hidden">
             <TerminalOutput
               output={output}
+              wordWrap={wordWrap}
+              scrollSeq={scrollSeq}
               searchQuery={isSearch && !isLoading && input.trim() ? input : undefined}
               searchMatchIndex={searchMatchIndex}
               activeItemIndex={searchMatchIndex >= 0 ? matchOccurrences[searchMatchIndex]?.itemIndex : undefined}
@@ -239,24 +384,31 @@ const TerminalWindow = (props: IDockviewPanelProps<TerminalPanelParams>) => {
                 inputRef.current?.focus();
               }}
             />
+            {historySearchOpen && (
+              <HistorySearchPopup
+                history={commandHistory}
+                onSelect={handleHistorySelect}
+                onClose={handleHistoryClose}
+              />
+            )}
             <TerminalInputBar
-            input={input}
-            session={session}
-            isLoading={isLoading}
-            hostUnavailable={hostUnavailable}
-            isSearch={isSearch}
-            isConfirming={isConfirming}
-            confirmingCommand={confirmingCommand}
-            commandPrefix={commandPrefix}
-            searchMatchIndex={searchMatchIndex}
-            matchOccurrences={matchOccurrences}
-            inputRef={inputRef}
-            onChange={handleChange}
-            onKeyDown={handleKeyDown}
-            onCancelLoading={cancelLoading}
-            onClearPrefix={clearCommandPrefix}
-            onSend={sendInput}
-          />
+              input={input}
+              session={session}
+              isLoading={isLoading}
+              hostUnavailable={hostUnavailable}
+              isSearch={isSearch}
+              isConfirming={isConfirming}
+              confirmingCommand={confirmingCommand}
+              commandPrefix={commandPrefix}
+              searchMatchIndex={searchMatchIndex}
+              matchOccurrences={matchOccurrences}
+              inputRef={inputRef}
+              onChange={handleChange}
+              onKeyDown={handleKeyDown}
+              onCancelLoading={cancelLoading}
+              onClearPrefix={clearCommandPrefix}
+              onSend={sendInput}
+            />
           </div>
         </div>
       </div>
