@@ -310,6 +310,13 @@ const generateRandomId = (length = 6) => {
   return result;
 };
 
+type HostTerminalState = {
+  output: any[];
+  history: string[];
+  commandHistory: string[];
+  session: string;
+};
+
 export const useTerminal = (selectedHost?: { host: Session, server: string } | null) => {
   const hostUnavailable = !selectedHost;
   const [input, setInput] = useState('');
@@ -328,6 +335,35 @@ export const useTerminal = (selectedHost?: { host: Session, server: string } | n
   const [isSearch, setIsSearch] = useState(false);
   const [searchMatchIndex, setSearchMatchIndex] = useState(-1);
   const [commandPrefix, setCommandPrefix] = useState<string | null>(null);
+
+  const hostStatesRef = useRef<Map<string, HostTerminalState>>(new Map());
+  const prevHostTagRef = useRef<string | null>(null);
+  const liveStateRef = useRef({ output, history, commandHistory, session });
+  liveStateRef.current = { output, history, commandHistory, session };
+
+  useEffect(() => {
+    const prevTag = prevHostTagRef.current;
+    const newTag = selectedHost?.host?.tag ?? null;
+    if (prevTag === newTag) return;
+
+    if (prevTag) {
+      hostStatesRef.current.set(prevTag, { ...liveStateRef.current });
+    }
+
+    const saved = newTag ? hostStatesRef.current.get(newTag) : undefined;
+    setOutput(saved?.output ?? []);
+    setHistory(saved?.history ?? []);
+    setCommandHistory(saved?.commandHistory ?? []);
+    setSession(saved?.session ?? '');
+    setInput('');
+    setHistoryIndex(-1);
+    setIsConfirming(false);
+    setConfirmingCommand('');
+    setIsSearch(false);
+    setSearchMatchIndex(-1);
+    setCommandPrefix(null);
+    prevHostTagRef.current = newTag;
+  }, [selectedHost?.host?.tag]);
   const inputLengthRef = useRef(0);
   inputLengthRef.current = input.length;
   const [contentFontSize, setContentFontSize] = useState<number>(TERMINAL_CONTENT_FONT.defaultPx);
