@@ -24,4 +24,17 @@ async def main_keylogger(content):
         write_log(logger, "error", f"Unhandled exception | keylogger | {e}")
         return {"status": "failure", "message": str(e)}
 
+    try:
+        from ws.events import ws_event
+        from ws.loop_ref import get_main_loop
+        from ws.broker import broker
+        loop = get_main_loop()
+        if loop and loop.is_running():
+            loop.call_soon_threadsafe(
+                broker.broadcast,
+                ws_event("keylogger.new", {"host": host_tag}),
+            )
+    except Exception:
+        pass
+
     return {"status": "success", "message": "keylogger saved"}

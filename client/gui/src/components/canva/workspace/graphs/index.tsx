@@ -1,4 +1,4 @@
-import { useEffect } from 'react';
+import { useEffect, useMemo } from 'react';
 import type { IDockviewPanelProps } from 'dockview';
 import ReactFlow, {
   Background,
@@ -16,7 +16,7 @@ import SplitPanel from './components/split';
 import { GraphsDockviewShell } from './components/rigth-click-menu';
 import GraphStraightEdge from './components/straight-edge';
 import { panelEmptyTextClass } from '@/components/canva/utils/panel-empty-state';
-import { useGraph, symmetricOffsets, type EntrypointNodeData, type SessionNodeData } from './components/logic';
+import { useGraph, symmetricOffsets, type EntrypointNodeData, type HostNodeData } from './components/logic';
 import { sessionAlive, aliveOpacity } from '@/components/canva/workspace/sessions/components/logic';
 import {
   classes,
@@ -27,7 +27,7 @@ import {
   styles,
 } from './style';
 
-const HostNode = ({ data }: { data: SessionNodeData }) => {
+const HostNode = ({ data }: { data: HostNodeData }) => {
   const iconCenter = node.iconSize / 2;
   const srcOffsets = symmetricOffsets(data.srcCount ?? 0, layout.handleStep);
   const tgtOffsets = symmetricOffsets(data.tgtCount ?? 0, layout.handleStep);
@@ -126,7 +126,7 @@ const CustomControls = ({ onRefresh }: { onRefresh: () => void }) => {
 
 const GraphInner = () => {
   const {
-    nodes,
+    nodes: rawNodes,
     edges,
     overlayMessage,
     panelOpen,
@@ -137,6 +137,11 @@ const GraphInner = () => {
     handleResizeStart,
     refresh,
   } = useGraph();
+
+  const nodes = useMemo(
+    () => rawNodes.map((n) => n.type === 'host' ? { ...n, data: { ...n.data } } : n),
+    [rawNodes],
+  );
 
   return (
     <div className={classes.root}>

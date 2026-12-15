@@ -40,6 +40,12 @@ async def create_credentials(data):
         description=desc,
     )
     await sqlite_db.write(row)
+    try:
+        from ws.broker import broker
+        from ws.events import ws_event
+        broker.broadcast(ws_event("credentials.update", {}))
+    except Exception:
+        pass
     return {"status": "success", "message": "Credential created", "tag": tag}
 
 
@@ -62,6 +68,12 @@ async def edit_credentials(tag: str, data):
         {"tag": tag},
         {"name": name, "server": server, "host": host, "content": content, "description": desc},
     )
+    try:
+        from ws.broker import broker
+        from ws.events import ws_event
+        broker.broadcast(ws_event("credentials.update", {}))
+    except Exception:
+        pass
     return {"status": "success", "message": "Credential updated"}
 
 
@@ -73,4 +85,10 @@ async def delete_credentials(tag: str):
     if not await sqlite_db.read(Credentials, tag=tag):
         return {"status": "failure", "message": "Credential not found"}
     await sqlite_db.delete(Credentials, tag=tag)
+    try:
+        from ws.broker import broker
+        from ws.events import ws_event
+        broker.broadcast(ws_event("credentials.update", {}))
+    except Exception:
+        pass
     return {"status": "success", "message": "Credential removed"}

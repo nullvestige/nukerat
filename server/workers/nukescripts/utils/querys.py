@@ -69,9 +69,32 @@ def add_custom_notification(title, description, type="info"):
     # Stores a custom notification in the DB
     tag = "".join(random.choices(string.ascii_letters + string.digits, k=6))
     sqlite_db.write(CustomNotification(tag=tag, title=title, type=type, description=description))
+    try:
+        from ws.events import notification_custom
+        import asyncio
+        from ws.broker import broker
+        loop = asyncio.get_event_loop()
+        if loop.is_running():
+            loop.call_soon_threadsafe(broker.broadcast, notification_custom({
+                "tag": tag, "title": title, "type": type, "description": description, "created_at": None,
+            }))
+    except Exception:
+        pass
 
 
 def add_nukescript_output(content):
     # Stores the nukescript output in the DB
     tag = "".join(random.choices(string.ascii_letters + string.digits, k=6))
     sqlite_db.write(NukeScriptsOutput(tag=tag, content=content))
+    try:
+        from ws.events import ws_event
+        from ws.loop_ref import get_main_loop
+        from ws.broker import broker
+        loop = get_main_loop()
+        if loop and loop.is_running():
+            loop.call_soon_threadsafe(
+                broker.broadcast,
+                ws_event("ns_output.new", {"tag": tag}),
+            )
+    except Exception:
+        pass

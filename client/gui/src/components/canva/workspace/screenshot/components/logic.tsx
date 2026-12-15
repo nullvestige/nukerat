@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 import type { Session } from "@/api/sessions";
 import { fetchScreenshot } from "@/api/screenshot";
+import { useWsEvent } from "@/api/ws";
 import { formatToastMessage } from "@/components/canva/utils/toast_rules";
 import { screenshotMenuRuntimeRef } from "@/components/ui/rigth-click-menu.tsx";
 
@@ -29,6 +30,14 @@ export function useScreenshot(selectedHost?: { host: Session; server: string } |
   srcRef.current = src;
   hostTagRef.current = selectedHost?.host?.tag;
 
+  const [fetchTick, setFetchTick] = useState(0);
+
+  useWsEvent("screenshot.update", (e) => {
+    if (e.data?.host === hostTagRef.current) {
+      setFetchTick((t) => t + 1);
+    }
+  });
+
   useEffect(() => {
     setSrc(null);
     if (!selectedHost?.host?.tag || !selectedHost.server) return;
@@ -37,30 +46,26 @@ export function useScreenshot(selectedHost?: { host: Session; server: string } |
     const { signal } = ac;
 
     void (async () => {
-      let hash: string | null = null;
-      while (!signal.aborted) {
-        try {
-          const data = await fetchScreenshot(selectedHost, signal, hash, !!hash);
-          if (data.status === "failure") {
-            toast.error(formatToastMessage(data.message ?? "Screenshot failed"));
-            continue;
-          }
-          hash = data.hash ?? hash;
-          if (!data.content || data.content === "empty") {
-            setSrc(null);
-          } else {
-            setSrc(`data:image/jpeg;base64,${data.content}`);
-          }
-        } catch (err) {
-          if (signal.aborted || (err instanceof Error && err.name === "AbortError")) return;
-          toast.error(formatToastMessage(err instanceof Error ? err.message : "Unknown error"));
-          await new Promise((r) => setTimeout(r, 5000));
+      try {
+        const data = await fetchScreenshot(selectedHost, signal, null, false);
+        if (signal.aborted) return;
+        if (data.status === "failure") {
+          toast.error(formatToastMessage(data.message ?? "Screenshot failed"));
+          return;
         }
+        if (!data.content || data.content === "empty") {
+          setSrc(null);
+        } else {
+          setSrc(`data:image/jpeg;base64,${data.content}`);
+        }
+      } catch (err) {
+        if (signal.aborted || (err instanceof Error && err.name === "AbortError")) return;
+        toast.error(formatToastMessage(err instanceof Error ? err.message : "Unknown error"));
       }
     })();
 
     return () => ac.abort();
-  }, [selectedHost]);
+  }, [selectedHost, fetchTick]);
 
   const save = useCallback(() => {
     const dataUrl = srcRef.current;

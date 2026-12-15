@@ -62,26 +62,37 @@ async def wait_response(cmd_tag, host_tag, command, source_terminal, params):
     if params.get("bg"):
         return reply("success", "Successfully executed in background.", source_terminal)
     if params.get("wait") is not None:
-        delay = int(params["wait"])
+        timeout = int(params["wait"])
     else:
-        delay = 99999 if command.startswith("ns-") else int(await sqlite_db.get_host_delay(host_tag)) + 30
-    for _ in range(delay):
-        task_error = await sqlite_db.check_task_error(cmd_tag)
-        if task_error:
-            return reply("failure", task_error, source_terminal)
+        timeout = 99999 if command.startswith("ns-") else int(await sqlite_db.get_host_delay(host_tag)) + 30
 
-        custom = await sqlite_db.check_task_custom_response(cmd_tag)
-        if custom:
-            return reply("failure", custom, source_terminal, custom_response=custom)
+    from ws.pending import register, unregister
+    event = register(cmd_tag)
+    deadline = asyncio.get_event_loop().time() + timeout
+    try:
+        while asyncio.get_event_loop().time() < deadline:
+            task_error = await sqlite_db.check_task_error(cmd_tag)
+            if task_error:
+                return reply("failure", task_error, source_terminal)
 
-        await asyncio.sleep(0.2)
-        rows = await sqlite_db.read(Terminal, tag=cmd_tag)
-        if rows and (rows[0].output or "").strip():
-            out = rows[0].output
-            return reply("success", out, source_terminal)
-        await asyncio.sleep(1)
+            custom = await sqlite_db.check_task_custom_response(cmd_tag)
+            if custom:
+                return reply("failure", custom, source_terminal, custom_response=custom)
 
-    return reply("failure", "Implant request timeout", source_terminal)
+            rows = await sqlite_db.read(Terminal, tag=cmd_tag)
+            if rows and (rows[0].output or "").strip():
+                return reply("success", rows[0].output, source_terminal)
+
+            try:
+                remaining = max(0.1, deadline - asyncio.get_event_loop().time())
+                await asyncio.wait_for(event.wait(), timeout=min(remaining, 5.0))
+                event.clear()
+            except asyncio.TimeoutError:
+                pass
+
+        return reply("failure", "Implant request timeout", source_terminal)
+    finally:
+        unregister(cmd_tag)
 
 
 async def wait_download_response(cmd_tag, host_tag, source_terminal, params, request=None):

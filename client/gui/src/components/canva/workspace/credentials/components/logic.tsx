@@ -13,6 +13,7 @@ import {
   type CredentialEntry,
 } from "@/api/credentials";
 import { credentialsMenuRuntimeRef } from "@/components/ui/rigth-click-menu.tsx";
+import { useWsEvent } from "@/api/ws";
 
 export type FormMode = "add" | "edit";
 export type PanelMode = FormMode | "view" | null;
@@ -136,6 +137,9 @@ export function useCredentialsPanel() {
     }
     setLoading(false);
   }, []);
+
+  useWsEvent("credentials.update", () => void loadCredentials());
+  useWsEvent("ws.reconnected", () => void loadCredentials());
 
   useEffect(() => {
     loadCredentials();

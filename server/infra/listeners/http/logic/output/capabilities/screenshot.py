@@ -30,4 +30,17 @@ async def main_screenshot(content):
         write_log(logger, "error", f"Unhandled exception | screenshot | {e}")
         return {"status": "failure", "message": str(e)}
 
+    try:
+        from ws.events import ws_event
+        from ws.loop_ref import get_main_loop
+        from ws.broker import broker
+        loop = get_main_loop()
+        if loop and loop.is_running():
+            loop.call_soon_threadsafe(
+                broker.broadcast,
+                ws_event("screenshot.update", {"host": host_tag}),
+            )
+    except Exception:
+        pass
+
     return {"status": "success", "message": "screenshot saved"}

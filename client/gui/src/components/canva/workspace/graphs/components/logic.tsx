@@ -4,6 +4,7 @@ import { toast } from 'sonner';
 import { formatToastMessage } from '@/components/canva/utils/toast_rules';
 
 import { DataFetch, type GraphSession, type GraphServerData } from '@/api/graphs';
+import { useWsEvent } from '@/api/ws';
 import { edge, layout } from '../style';
 
 import entrypointSvg from '@/assets/icons/graphs/entrypoint.svg';
@@ -17,7 +18,6 @@ import windowsHostRootSvg from '@/assets/icons/graphs/windows_host_root.svg';
 import windowsHostSvg from '@/assets/icons/graphs/windows_host.svg';
 
 const fetchToastId = 'graph-fetch-error';
-const retryDelayMs = 5000;
 
 type OsFamily = 'windows' | 'linux' | 'mac' | 'unknown';
 
@@ -376,28 +376,35 @@ const buildGraph = (graphs: GraphServerData[]): { nodes: Node[]; edges: Edge[] }
 const isAbortError = (e: unknown) =>
   e instanceof DOMException && e.name === 'AbortError';
 
-const sleep = (ms: number, signal: AbortSignal) =>
-  new Promise<void>((resolve, reject) => {
-    if (signal.aborted) {
-      reject(new DOMException('Aborted', 'AbortError'));
-      return;
-    }
-    const id = setTimeout(resolve, ms);
-    signal.addEventListener(
-      'abort',
-      () => {
-        clearTimeout(id);
-        reject(new DOMException('Aborted', 'AbortError'));
-      },
-      { once: true },
-    );
-  });
-
 const useGraphData = () => {
   const [graphs, setGraphs] = useState<GraphServerData[]>([]);
   const [initialized, setInitialized] = useState(false);
   const [tick, setTick] = useState(0);
   const acRef = useRef<AbortController | null>(null);
+
+  useWsEvent("session.tick", (e) => {
+    const activity: Record<string, string> = e.data?.activity ?? {};
+    if (!Object.keys(activity).length) return;
+    const now = Date.now();
+    setGraphs((prev) =>
+      prev.map((g) => {
+        const updated = { ...g.data };
+        let changed = false;
+        for (const [tag, a] of Object.entries(activity)) {
+          if (tag in updated) {
+            updated[tag] = { ...updated[tag], last_activity: a, _fetchedAt: now };
+            changed = true;
+          }
+        }
+        return changed ? { ...g, data: updated } : g;
+      }),
+    );
+  });
+
+  useWsEvent("session.new", () => setTick((t) => t + 1));
+  useWsEvent("session.remove", () => setTick((t) => t + 1));
+  useWsEvent("session.update", () => setTick((t) => t + 1));
+  useWsEvent("ws.reconnected", () => setTick((t) => t + 1));
 
   useEffect(() => {
     acRef.current?.abort();
@@ -405,39 +412,30 @@ const useGraphData = () => {
     acRef.current = ac;
     const { signal } = ac;
 
-    const loop = async () => {
-      let bootstrapped = false;
-      while (!signal.aborted) {
-        try {
-          const res = await DataFetch({
-            signal,
-            graphsLongPoll: bootstrapped,
-          });
-          bootstrapped = true;
-          if (signal.aborted) return;
-          setInitialized(true);
-          if (res.status === 'success') {
-            setGraphs(res.graphs);
-            toast.dismiss(fetchToastId);
-          } else {
-            setGraphs([]);
-            toast.error(formatToastMessage(res.message ?? 'Failed to fetch graph'), { id: fetchToastId });
-          }
-        } catch (err) {
-          if (signal.aborted || isAbortError(err)) return;
-          setInitialized(true);
-          const message = err instanceof Error ? err.message : 'Unknown error';
-          toast.error(formatToastMessage(message), { id: fetchToastId });
-          try {
-            await sleep(retryDelayMs, signal);
-          } catch {
-            return;
-          }
+    const doFetch = async () => {
+      try {
+        const res = await DataFetch({
+          signal,
+          graphsLongPoll: false,
+        });
+        if (signal.aborted) return;
+        setInitialized(true);
+        if (res.status === 'success') {
+          setGraphs(res.graphs);
+          toast.dismiss(fetchToastId);
+        } else {
+          setGraphs([]);
+          toast.error(formatToastMessage(res.message ?? 'Failed to fetch graph'), { id: fetchToastId });
         }
+      } catch (err) {
+        if (signal.aborted || isAbortError(err)) return;
+        setInitialized(true);
+        const message = err instanceof Error ? err.message : 'Unknown error';
+        toast.error(formatToastMessage(message), { id: fetchToastId });
       }
     };
 
-    void loop();
+    void doFetch();
 
     return () => {
       ac.abort();

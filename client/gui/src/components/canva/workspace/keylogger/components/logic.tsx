@@ -5,6 +5,7 @@ import { deleteKeylogger, fetchKeylogger, type KeyloggerItem } from "@/api/keylo
 import type { FetchToastResponse } from "@/components/canva/utils/toast_rules";
 import { tryConfirmDialogEnter } from "@/components/canva/utils/confirm-dialog-keydown";
 import { formatUtcDateOnly, utcTableColumnTitle } from "@/components/canva/utils/utc-date";
+import { useWsEvent } from "@/api/ws";
 
 export const TABLE_COLUMNS = [utcTableColumnTitle("Date"), "Server", "Host Tag", "Content"] as const;
 
@@ -95,6 +96,9 @@ export function useKeyloggerPanel() {
     } else setEntries([]);
     setLoading(false);
   }, [search, hostTag]);
+
+  useWsEvent("keylogger.new", () => void load());
+  useWsEvent("ws.reconnected", () => void load());
 
   useEffect(() => {
     const t = setTimeout(load, search ? 450 : 0);
