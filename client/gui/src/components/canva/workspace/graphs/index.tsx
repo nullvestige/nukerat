@@ -17,6 +17,7 @@ import { GraphsDockviewShell } from './components/rigth-click-menu';
 import GraphStraightEdge from './components/straight-edge';
 import { panelEmptyTextClass } from '@/components/canva/utils/panel-empty-state';
 import { useGraph, symmetricOffsets, type EntrypointNodeData, type SessionNodeData } from './components/logic';
+import { sessionAlive, aliveOpacity } from '@/components/canva/workspace/sessions/components/logic';
 import {
   classes,
   colors,
@@ -30,9 +31,11 @@ const HostNode = ({ data }: { data: SessionNodeData }) => {
   const iconCenter = node.iconSize / 2;
   const srcOffsets = symmetricOffsets(data.srcCount ?? 0, layout.handleStep);
   const tgtOffsets = symmetricOffsets(data.tgtCount ?? 0, layout.handleStep);
+  const alive = data.host ? sessionAlive(data.host) : 'active';
+  const opacityValue = alive === 'active' ? 1 : alive === 'late' ? 0.7 : 0.45;
 
   return (
-  <div style={styles.hostNodeBox}>
+  <div style={{ ...styles.hostNodeBox, opacity: opacityValue }}>
     {srcOffsets.map((offset, i) => (
       <Handle
         key={`src-${i}`}

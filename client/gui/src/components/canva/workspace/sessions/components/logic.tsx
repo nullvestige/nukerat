@@ -100,6 +100,44 @@ export const formatProcess = (v?: string | null) => {
   return s ? s : "-";
 };
 
+export type SessionAlive = "active" | "late" | "dead";
+
+function parseLastActivity(raw?: string): number {
+  if (!raw) return Infinity;
+  const trimmed = raw.trim();
+  if (trimmed === "< 1s") return 0;
+  const match = trimmed.match(/^(\d+)\s*(s|m|h|d)$/);
+  if (!match) return Infinity;
+  const n = parseInt(match[1], 10);
+  const unit = match[2];
+  if (unit === "s") return n;
+  if (unit === "m") return n * 60;
+  if (unit === "h") return n * 3600;
+  if (unit === "d") return n * 86400;
+  return Infinity;
+}
+
+export const sessionAlive = (h: Session): SessionAlive => {
+  const serverElapsed = parseLastActivity(h.last_activity);
+  if (serverElapsed === Infinity) return "dead";
+  const delay = Math.max(h.delay ?? 5, 1);
+  if (serverElapsed <= delay * 3) return "active";
+  if (serverElapsed <= delay * 10) return "late";
+  return "dead";
+};
+
+export const aliveColor: Record<SessionAlive, string> = {
+  active: "#22c55e",
+  late: "#eab308",
+  dead: "#ef4444",
+};
+
+export const aliveOpacity: Record<SessionAlive, string> = {
+  active: "opacity-100",
+  late: "opacity-70",
+  dead: "opacity-45",
+};
+
 export const tableCellTruncate =
   "inline-block max-w-[30ch] truncate align-middle";
 
