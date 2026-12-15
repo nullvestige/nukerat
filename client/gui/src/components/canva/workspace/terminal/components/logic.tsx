@@ -216,7 +216,9 @@ const getMatchesForInput = (input: string, prefix: string | null): string[] | nu
   if (!full) return null;
   const lower = full.toLowerCase();
   const matches = getCommandList().filter((cmd) => cmd.toLowerCase().startsWith(lower));
-  return matches.length > 1 ? matches : null;
+  if (!matches.length) return null;
+  if (matches.length === 1 && matches[0].toLowerCase() === lower) return null;
+  return matches;
 };
 
 export const getAutocomplete = (input: string, prefix: string | null = null): AutocompleteResult => {
@@ -646,7 +648,6 @@ export const useTerminal = (selectedHost?: { host: Session, server: string } | n
       if (!result) return;
       const { completed, matches, total } = result;
       setInput(completed);
-      if (total === 1) { setSuggestions(null); return; }
       if (completed !== currentInput) { setSuggestions(null); return; }
       setSuggestions(matches);
     } else if (isEnter) {
