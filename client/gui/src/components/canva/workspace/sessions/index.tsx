@@ -37,6 +37,7 @@ const SessionsPanel = (props: IDockviewPanelProps) => {
     sortCol,
     sortAsc,
     handleSortColumn,
+    contextMenuId,
   } = useSessionsPanel();
 
   return (
@@ -91,7 +92,11 @@ const SessionsPanel = (props: IDockviewPanelProps) => {
                               onClick={() => handleRowClick(h.id)}
                               onDoubleClick={() => handleRowDoubleClick(h.id)}
                               className={`border-b border-[#222] cursor-pointer transition-colors ${aliveOpacity[alive]} ${
-                                isSelected ? "bg-[#282828]" : "hover:bg-[#232323]"
+                                isSelected
+                                  ? "bg-[#282828]"
+                                  : contextMenuId === h.id
+                                    ? "bg-[#232323]"
+                                    : "hover:bg-[#232323]"
                               }`}
                             >
                               <td className="pl-5 pr-3 py-2 !text-left max-w-[220px]">

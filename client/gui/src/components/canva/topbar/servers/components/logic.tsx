@@ -10,6 +10,7 @@ import {
 import { authServer } from "@/api/system/auth";
 import { encodeKey, parseKey } from "@/api/system/key";
 import { testConnection, type ConnectionStatus } from "@/api/servers";
+import { setServerStatus, removeServerStatus } from "@/api/server-status";
 import { topbarFloatEscapeBlockRef } from "@/components/canva/shortcuts";
 import {
   splitPanelDefaultWidth,
@@ -177,12 +178,17 @@ export function useServerPanel() {
 
   const selected = servers.find((s) => s.id === selectedId) ?? null;
 
+  const updateStatus = (id: string, status: ConnectionStatus) => {
+    setStatuses((prev) => ({ ...prev, [id]: status }));
+    setServerStatus(id, status);
+  };
+
   const checkStatus = (entry: ServerEntry) => {
-    setStatuses((prev) => ({ ...prev, [entry.id]: "checking" }));
+    updateStatus(entry.id, "checking");
     testConnection(entry).then(async (res) => {
       setResponse(res);
       if (res.online && res.auth === true) {
-        setStatuses((prev) => ({ ...prev, [entry.id]: "online" }));
+        updateStatus(entry.id, "online");
         return;
       }
       if (res.online && entry.user && entry.pass && entry.secret) {
@@ -191,14 +197,11 @@ export function useServerPanel() {
           const updated = { ...entry, token };
           await putServer(updated);
           setServers((prev) => prev.map((s) => s.id === entry.id ? updated : s));
-          setStatuses((prev) => ({ ...prev, [entry.id]: "online" }));
+          updateStatus(entry.id, "online");
           return;
         } catch { /* fall through */ }
       }
-      setStatuses((prev) => ({
-        ...prev,
-        [entry.id]: res.online ? "unauthorized" : "offline",
-      }));
+      updateStatus(entry.id, res.online ? "unauthorized" : "offline");
     });
   };
 
@@ -283,6 +286,7 @@ export function useServerPanel() {
       delete n[selected.id];
       return n;
     });
+    removeServerStatus(selected.id);
     setSelectedId(null);
     setShowRemoveConfirm(false);
     setSubmitting(false);

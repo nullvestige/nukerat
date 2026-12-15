@@ -89,7 +89,6 @@ export const styles = {
     overflow: 'hidden',
   } as CSSProperties,
   btn: {
-    background: 'transparent',
     border: 'none',
     color: colors.textCtrl,
     cursor: 'pointer',

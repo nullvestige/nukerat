@@ -1,3 +1,14 @@
 {
-  "servers": []
+  "servers": [
+    {
+      "id": "1797295285191-1x9ezd7",
+      "name": "nullvestige",
+      "ip": "http://10.16.0.131",
+      "port": "9000",
+      "user": "nullvestige",
+      "pass": "JTSokfuN6kkqHjOUlcJbBUz",
+      "secret": "arZR7YtXKY1toL9Lr4lDcQBg8a9yKYyVz45EWVFplQ3FwOpqcTNockDgTgIOZSeACsX4EXgVxpxV0JKAgRZn1Umg38BYyF0P8VQDFbcEhJVSzSzRLSG0Pn4892DIHixZzPFpPtjjPdYXmPeBsvEQeEQj7dzZr5vlQ3uXsdegyo0FusWHUxEPCbEOdg4bmuOJG7ro4LZFqHoamC9tPNJ9QyPimJ98RsFRTyN8rOFQTbOk3W0hOESNuKMj6WGzNA1l",
+      "token": "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiJudWxsdmVzdGlnZSIsInVpZCI6MSwiaWF0IjoxNzk3Mjk1Mjg1LCJleHAiOjE3OTc5MDAwODV9.Ecg9g5JM_6IbIjHatt4qEpNiJ3eUg8Tyb746MqK-JXI"
+    }
+  ]
 }

@@ -10,12 +10,15 @@ import { sessionsOpenRef } from "./workspace/sessions/components/rigth-click-men
 import { hostOsIcon } from "@/api/notification";
 import { useCanva, notifyDurationSecs } from "./logic";
 import { CanvaShortcuts } from "./shortcuts";
+import { useServerStatusSync } from "@/api/server-status";
 import CtaToast from "./utils/cta";
 
 const truncate = (text: string, max: number) =>
   text.length <= max ? text : `${text.slice(0, max - 3)}...`;
 
 export default function Canva() {
+  useServerStatusSync();
+
   const {
     tabs,
     activeId,
@@ -210,17 +213,17 @@ export default function Canva() {
                       openWindow(floatType);
                       setFloatType(null);
                     }}
-                    className="button-default cursor-pointer rounded hover:bg-[#292929] p-1"
+                    className="button-default cursor-pointer rounded hover:bg-[#2a2a2a] p-1 group transition-colors"
                   >
-                    <PinOff size={14} className="text-[#616161]" />
+                    <PinOff size={14} className="text-[#616161] group-hover:text-[#a0a0a0] transition-colors" />
                   </button>
                 )}
                 <button
                   type="button"
                   onClick={() => setFloatType(null)}
-                  className="button-default cursor-pointer rounded hover:bg-[#292929] p-1"
+                  className="button-default cursor-pointer rounded hover:bg-[#2a2a2a] p-1 group transition-colors"
                 >
-                  <X size={16} className="text-[#616161]" />
+                  <X size={16} className="text-[#616161] group-hover:text-[#a0a0a0] transition-colors" />
                 </button>
               </div>
             </div>
