@@ -210,17 +210,17 @@ export default function Canva() {
                       openWindow(floatType);
                       setFloatType(null);
                     }}
-                    className="button-default cursor-pointer rounded hover:bg-[#292929] p-1"
+                    className="button-default cursor-pointer rounded hover:bg-[#2a2a2a] p-1 group transition-colors"
                   >
-                    <PinOff size={14} className="text-[#616161]" />
+                    <PinOff size={14} className="text-[#616161] group-hover:text-[#a0a0a0] transition-colors" />
                   </button>
                 )}
                 <button
                   type="button"
                   onClick={() => setFloatType(null)}
-                  className="button-default cursor-pointer rounded hover:bg-[#292929] p-1"
+                  className="button-default cursor-pointer rounded hover:bg-[#2a2a2a] p-1 group transition-colors"
                 >
-                  <X size={16} className="text-[#616161]" />
+                  <X size={16} className="text-[#616161] group-hover:text-[#a0a0a0] transition-colors" />
                 </button>
               </div>
             </div>

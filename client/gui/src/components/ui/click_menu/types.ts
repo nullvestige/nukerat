@@ -27,6 +27,7 @@ export type PanelEditMenuBridge = {
   canEdit?: () => boolean;
   resolveStaticTextRegion?: (target: EventTarget | null) => HTMLElement | null;
   prepareMenu?: (target: EventTarget | null) => void;
+  onMenuClose?: () => void;
   getCustomMenuItems?: () => PanelCustomMenuItem[];
   getFooterMenuItems?: () => PanelCustomMenuItem[];
 };
@@ -168,6 +169,7 @@ export type SessionsMenuRuntime = {
   setSearch: (value: string) => void;
   getMenuSession: () => Session | null;
   prepareFromTarget: (target: EventTarget | null) => void;
+  clearMenuHighlight: () => void;
   canCopyContext: () => boolean;
   copyContext: () => void;
   refresh: () => void;

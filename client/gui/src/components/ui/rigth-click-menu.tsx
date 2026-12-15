@@ -354,7 +354,10 @@ function PanelEditContextMenu({ kind, children }: { kind: WorkspacePanelMenuKind
     (showPanelActions && customItems.length > 0);
 
   return (
-    <ContextMenu onOpenChange={(open) => open && refresh(targetRef.current)}>
+    <ContextMenu onOpenChange={(open) => {
+      if (open) refresh(targetRef.current);
+      else bridgeRef.current.onMenuClose?.();
+    }}>
       <ContextMenuTrigger className="block h-full w-full" onContextMenu={(e) => refresh(e.target)}>
         {children}
       </ContextMenuTrigger>

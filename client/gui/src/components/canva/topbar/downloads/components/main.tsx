@@ -143,7 +143,7 @@ export default function DownloadsMain(panel: PanelState) {
           <PopoverTrigger asChild>
             <button
               type="button"
-              className="button-default hover:underline cursor-pointer flex items-center gap-1.5 px-3 py-2 text-[1rem] primary-text rounded font-medium"
+              className="button-default hover:bg-[#1e1e1e] cursor-pointer flex items-center gap-1.5 px-3 py-2 text-[1rem] primary-text rounded font-medium transition-colors"
             >
               <Download size={18.5} />
             </button>

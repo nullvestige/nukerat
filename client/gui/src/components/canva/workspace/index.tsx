@@ -68,7 +68,7 @@ const Workspace = forwardRef<WorkspaceHandle, WorkspaceProps>(
           className="button-default ml-2.5 mr-3.5 cursor-pointer rounded transition-colors"
           style={{ padding: "0px 0px", flexShrink: 0, marginTop: "1px" }}
         >
-          <X size={13} className="text-[#9e9e9e]" />
+          <X size={13} className="text-[#9e9e9e] hover:text-[#d4d4d4] transition-colors" />
         </button>
       </div>
     );

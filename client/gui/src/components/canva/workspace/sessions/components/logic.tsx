@@ -141,6 +141,7 @@ export function useSessionsPanel() {
   const [search, setSearch] = useState("");
   const [sortCol, setSortCol] = useState<string | null>(null);
   const [sortAsc, setSortAsc] = useState(true);
+  const [contextMenuId, setContextMenuId] = useState<number | null>(null);
 
   const selected = sessions.find((h) => h.id === selectedId) ?? null;
 
@@ -413,11 +414,14 @@ export function useSessionsPanel() {
       const id = row?.getAttribute("data-session-id");
       if (!id) {
         menuSessionRef.current = null;
+        setContextMenuId(null);
         return;
       }
       const h = sessionsRef.current.find((x) => String(x.id) === id);
       menuSessionRef.current = h ?? null;
+      setContextMenuId(h?.id ?? null);
     },
+    clearMenuHighlight: () => setContextMenuId(null),
     canCopyContext: () => sessionCountRef.current > 0,
     copyContext,
     refresh: handleRefresh,
@@ -476,5 +480,6 @@ export function useSessionsPanel() {
     sortCol,
     sortAsc,
     handleSortColumn,
+    contextMenuId,
   };
 }

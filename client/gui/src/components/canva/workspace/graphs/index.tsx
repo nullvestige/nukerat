@@ -114,9 +114,9 @@ const CustomControls = ({ onRefresh }: { onRefresh: () => void }) => {
 
   return (
     <div style={styles.ctrl}>
-      <button className="button-default" style={styles.btn} onClick={onRefresh}><RefreshCw size={14} /></button>
-      <button className="button-default" style={styles.btn} onClick={zoomInAction}><ZoomIn size={14} /></button>
-      <button className="button-default" style={styles.btn} onClick={zoomOutAction}><ZoomOut size={14} /></button>
+      <button className="button-default hover:bg-[#2a2a2a] rounded transition-colors" style={styles.btn} onClick={onRefresh}><RefreshCw size={14} /></button>
+      <button className="button-default hover:bg-[#2a2a2a] rounded transition-colors" style={styles.btn} onClick={zoomInAction}><ZoomIn size={14} /></button>
+      <button className="button-default hover:bg-[#2a2a2a] rounded transition-colors" style={styles.btn} onClick={zoomOutAction}><ZoomOut size={14} /></button>
     </div>
   );
 };

@@ -55,6 +55,7 @@ import {
   type ShortcutActionId,
 } from "../shortcuts";
 import { DownloadsTopbarButton } from "./downloads";
+import { useAggregatedServerStatus } from "@/api/server-status";
 import logoSvg from "@/assets/logo.svg";
 
 export const hostOpenPanels: { type: string; icon: LucideIcon; label: string }[] = [
@@ -77,10 +78,27 @@ interface MainProps {
 
 const WORKSPACE_TAB_NAME_MAX_LEN = 30;
 
+const statusColor: Record<string, string> = {
+  online: "bg-[#4caf75]",
+  partial: "bg-[#e89b3c]",
+  offline: "bg-[#c97070]",
+  checking: "bg-[#555]",
+  none: "bg-[#555]",
+};
+
+const statusLabel: Record<string, string> = {
+  online: "Connected",
+  partial: "Partial",
+  offline: "Disconnected",
+  checking: "Checking...",
+  none: "No servers",
+};
+
 export default function TopBar(props: MainProps) {
   const [openMenu, setOpenMenu] = useState<string | null>(null);
   const [renamingTabId, setRenamingTabId] = useState<string | null>(null);
   const [renameDraft, setRenameDraft] = useState("");
+  const serverStatus = useAggregatedServerStatus();
 
   const commitTabRename = (tabId: string, fallback: string) => {
     const raw = renameDraft.trim() || fallback;
@@ -534,85 +552,104 @@ export default function TopBar(props: MainProps) {
 
         {/* Workspace tabs -------------------------*/}
 
-        {props.workspaceTabs.map((tab) => (
-            <button
-              key={tab.id}
-              onClick={() => props.onTabSelect(tab.id)}
-              onMouseDown={(e) => {
-                if (e.button !== 1) return;
-                e.preventDefault();
-                e.stopPropagation();
-                props.onTabClose(tab.id);
-              }}
-              style={{ fontWeight: "500", padding: "0px 7px 0px 7px" }}
-              className={`button-default text-[.8rem] ml-0.5 cursor-pointer group flex items-center gap-1.5 px-2 py-0.5 rounded font-medium whitespace-nowrap transition-colors ${
-                tab.id === props.activeTabId
-                  ? "bg-[#2a2a2a] primary-text border border-[#3a3a3a]"
-                  : "primary-text hover:text-[#a0a0a0] hover:bg-[#1e1e1e] border border-transparent"
-              }`}
-            >
-              {renamingTabId === tab.id ? (
-                <input
-                  autoFocus
-                  maxLength={WORKSPACE_TAB_NAME_MAX_LEN}
-                  value={renameDraft}
-                  onChange={(e) =>
-                    setRenameDraft(e.target.value.slice(0, WORKSPACE_TAB_NAME_MAX_LEN))
-                  }
-                  onClick={(e) => e.stopPropagation()}
-                  onMouseDown={(e) => e.stopPropagation()}
-                  onBlur={() => commitTabRename(tab.id, tab.name)}
-                  onKeyDown={(e) => {
-                    e.stopPropagation();
-                    if (e.key === "Enter") {
-                      e.preventDefault();
-                      commitTabRename(tab.id, tab.name);
+        <div className="flex-1 min-w-0 overflow-x-auto overflow-y-hidden flex items-center topbar-tabs-scroll">
+          {props.workspaceTabs.map((tab) => (
+              <button
+                key={tab.id}
+                onClick={() => props.onTabSelect(tab.id)}
+                onMouseDown={(e) => {
+                  if (e.button !== 1) return;
+                  e.preventDefault();
+                  e.stopPropagation();
+                  props.onTabClose(tab.id);
+                }}
+                style={{ fontWeight: "500", padding: "0px 7px 0px 7px" }}
+                className={`button-default text-[.8rem] ml-0.5 cursor-pointer group flex items-center gap-1.5 px-2 py-0.5 rounded font-medium whitespace-nowrap transition-colors shrink-0 ${
+                  tab.id === props.activeTabId
+                    ? "bg-[#2a2a2a] primary-text border border-[#3a3a3a]"
+                    : "primary-text hover:text-[#a0a0a0] hover:bg-[#1e1e1e] border border-transparent"
+                }`}
+              >
+                {renamingTabId === tab.id ? (
+                  <input
+                    autoFocus
+                    maxLength={WORKSPACE_TAB_NAME_MAX_LEN}
+                    value={renameDraft}
+                    onChange={(e) =>
+                      setRenameDraft(e.target.value.slice(0, WORKSPACE_TAB_NAME_MAX_LEN))
                     }
-                    if (e.key === "Escape") {
-                      e.preventDefault();
-                      cancelTabRename();
-                    }
-                  }}
-                  className="workspace-tab-rename-input"
-                  style={{
-                    width: `${Math.min(Math.max(renameDraft.length, 4), WORKSPACE_TAB_NAME_MAX_LEN)}ch`,
-                  }}
-                />
-              ) : (
-                <span
-                  onDoubleClick={(e) => {
-                    e.stopPropagation();
-                    setRenamingTabId(tab.id);
-                    setRenameDraft(tab.name.slice(0, WORKSPACE_TAB_NAME_MAX_LEN));
-                  }}
-                >
-                  {tab.name}
-                </span>
-              )}
-              {props.workspaceTabs.length > 1 && (
-                <span
-                  role="button"
-                  onClick={(e) => {
-                    e.stopPropagation();
-                    props.onTabClose(tab.id);
-                  }}
-                  className="group-hover:opacity-100 hover:text-red-400 transition rounded p-0.5"
-                >
-                  <X size={13} />
-                </span>
-              )}
-            </button>
-        ))}
-        <button
-          onClick={props.onTabAdd}
-          title="New workspace"
-          className="button-default p-1 rounded text-[#6b6b6b] hover:text-[#a0a0a0] hover:bg-[#1e1e1e] transition-colors"
-        >
-          <Plus size={17} />
-        </button>
+                    onClick={(e) => e.stopPropagation()}
+                    onMouseDown={(e) => e.stopPropagation()}
+                    onBlur={() => commitTabRename(tab.id, tab.name)}
+                    onKeyDown={(e) => {
+                      e.stopPropagation();
+                      if (e.key === "Enter") {
+                        e.preventDefault();
+                        commitTabRename(tab.id, tab.name);
+                      }
+                      if (e.key === "Escape") {
+                        e.preventDefault();
+                        cancelTabRename();
+                      }
+                    }}
+                    className="workspace-tab-rename-input"
+                    style={{
+                      width: `${Math.min(Math.max(renameDraft.length, 4), WORKSPACE_TAB_NAME_MAX_LEN)}ch`,
+                    }}
+                  />
+                ) : (
+                  <span
+                    onDoubleClick={(e) => {
+                      e.stopPropagation();
+                      setRenamingTabId(tab.id);
+                      setRenameDraft(tab.name.slice(0, WORKSPACE_TAB_NAME_MAX_LEN));
+                    }}
+                  >
+                    {tab.name}
+                  </span>
+                )}
+                {props.workspaceTabs.length > 1 && (
+                  <span
+                    role="button"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      props.onTabClose(tab.id);
+                    }}
+                    className="group-hover:opacity-100 hover:text-red-400 transition rounded p-0.5"
+                  >
+                    <X size={13} />
+                  </span>
+                )}
+              </button>
+          ))}
+          <button
+            onClick={props.onTabAdd}
+            title="New workspace"
+            className="button-default p-1 rounded text-[#6b6b6b] hover:text-[#a0a0a0] hover:bg-[#1e1e1e] transition-colors shrink-0"
+          >
+            <Plus size={17} />
+          </button>
+        </div>
         {/* Workspace end ----------------------*/}
 
-        <div className="flex-1" />
+        <div className="shrink-0 ml-3 mr-2">
+          <Tooltip>
+            <TooltipTrigger asChild>
+              <span
+                className={`inline-block w-[9px] h-[9px] rounded-full ${statusColor[serverStatus]} ${
+                  serverStatus === "checking" ? "animate-pulse" : ""
+                }`}
+              />
+            </TooltipTrigger>
+            <TooltipContent
+              side="bottom"
+              className="bg-[#3A3A3A] text-xs"
+              style={{ borderRadius: "7px" }}
+            >
+              {statusLabel[serverStatus]}
+            </TooltipContent>
+          </Tooltip>
+        </div>
       </div>
     </div>
   );
@@ -635,7 +672,7 @@ function TopBarMenu({
       onOpenChange={(open) => setOpenMenu(open ? label : null)}
     >
       <DropdownMenuTrigger asChild>
-        <div className="ml-0.5 mr-0.5 font-[400] flex items-center gap-1.5 cursor-pointer rounded px-2 py-1 text-[13.5px] primary-text">
+        <div className={`ml-0.5 mr-0.5 font-[400] flex items-center gap-1.5 cursor-pointer rounded px-2 py-1 text-[13.5px] primary-text hover:bg-[#1e1e1e] transition-colors ${openMenu === label ? "bg-[#1e1e1e]" : ""}`}>
           <span>{label}</span>
         </div>
       </DropdownMenuTrigger>
@@ -671,7 +708,7 @@ function NavItem({
         <button
           type="button"
           onClick={onClick}
-          className="button-default hover:underline cursor-pointer flex items-center gap-1.5 px-3 py-2 text-[1rem] primary-text rounded font-medium"
+          className="button-default hover:bg-[#1e1e1e] cursor-pointer flex items-center gap-1.5 px-3 py-2 text-[1rem] primary-text rounded font-medium transition-colors"
         >
           {icon}
           {type !== "icons-only" && label}

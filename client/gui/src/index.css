@@ -764,6 +764,21 @@ body {
   background: transparent;
 }
 
+.topbar-tabs-scroll::-webkit-scrollbar {
+  height: 2px;
+}
+.topbar-tabs-scroll::-webkit-scrollbar-thumb {
+  background-color: #292929;
+  border-radius: 9999px;
+}
+.topbar-tabs-scroll::-webkit-scrollbar-track {
+  background: transparent;
+}
+.topbar-tabs-scroll {
+  scrollbar-width: thin;
+  scrollbar-color: #292929 transparent;
+}
+
 .thin_button {
   padding: "3px 14px 3px 12px" !important
 }

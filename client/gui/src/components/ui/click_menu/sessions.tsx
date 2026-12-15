@@ -55,6 +55,7 @@ export function createSessionsBridge(): PanelEditMenuBridge {
     readValue: () => sessionsMenuRuntimeRef.current?.getSearch() ?? "",
     writeValue: (_, v) => sessionsMenuRuntimeRef.current?.setSearch(v),
     prepareMenu: (t) => sessionsMenuRuntimeRef.current?.prepareFromTarget(t),
+    onMenuClose: () => sessionsMenuRuntimeRef.current?.clearMenuHighlight(),
     getCustomMenuItems: () => [
       ...buildSessionsMenuHeader(),
       ...buildSessionsOpenMenu(),
