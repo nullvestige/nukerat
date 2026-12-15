@@ -10,12 +10,15 @@ import { sessionsOpenRef } from "./workspace/sessions/components/rigth-click-men
 import { hostOsIcon } from "@/api/notification";
 import { useCanva, notifyDurationSecs } from "./logic";
 import { CanvaShortcuts } from "./shortcuts";
+import { useServerStatusSync } from "@/api/server-status";
 import CtaToast from "./utils/cta";
 
 const truncate = (text: string, max: number) =>
   text.length <= max ? text : `${text.slice(0, max - 3)}...`;
 
 export default function Canva() {
+  useServerStatusSync();
+
   const {
     tabs,
     activeId,

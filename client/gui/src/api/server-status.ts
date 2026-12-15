@@ -1,5 +1,6 @@
-import { useSyncExternalStore } from "react";
-import type { ConnectionStatus } from "@/api/servers";
+import { useEffect, useSyncExternalStore } from "react";
+import { getServers, subscribeServers, type ServerEntry } from "@/api/system/config";
+import { testConnection, type ConnectionStatus } from "@/api/servers";
 
 type AggregatedStatus = "none" | "online" | "partial" | "offline" | "checking";
 
@@ -35,13 +36,60 @@ function subscribe(cb: () => void) {
   return () => listeners.delete(cb);
 }
 
+function checkServer(entry: ServerEntry) {
+  setServerStatus(entry.id, "checking");
+  testConnection(entry).then((res) => {
+    setServerStatus(
+      entry.id,
+      res.online && res.auth === true
+        ? "online"
+        : res.online
+          ? "unauthorized"
+          : "offline",
+    );
+  });
+}
+
+function checkAllServers() {
+  getServers().then((servers) => {
+    const currentIds = new Set(servers.map((s) => s.id));
+    for (const id of Object.keys(statuses)) {
+      if (!currentIds.has(id)) removeServerStatus(id);
+    }
+    servers.forEach(checkServer);
+  });
+}
+
+let pollTimer: ReturnType<typeof setInterval> | null = null;
+
+const POLL_INTERVAL_MS = 30_000;
+
+export function useServerStatusSync() {
+  useEffect(() => {
+    checkAllServers();
+
+    const unsub = subscribeServers(() => checkAllServers());
+
+    pollTimer = setInterval(checkAllServers, POLL_INTERVAL_MS);
+
+    return () => {
+      unsub();
+      if (pollTimer) {
+        clearInterval(pollTimer);
+        pollTimer = null;
+      }
+    };
+  }, []);
+}
+
 function aggregate(s: Record<string, ConnectionStatus>): AggregatedStatus {
   const vals = Object.values(s);
   if (vals.length === 0) return "none";
   if (vals.some((v) => v === "checking")) return "checking";
   const online = vals.filter((v) => v === "online").length;
+  const unauthorized = vals.filter((v) => v === "unauthorized").length;
   if (online === vals.length) return "online";
-  if (online > 0) return "partial";
+  if (online > 0 || unauthorized > 0) return "partial";
   return "offline";
 }
 
